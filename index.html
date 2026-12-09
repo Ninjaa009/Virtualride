@@ -117,6 +117,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-of
 .demo{display:none;gap:12px;align-items:center}.demo.show{display:flex}
 .demo input{flex:1;accent-color:var(--acc);height:44px}
 .note{font-size:14px;color:var(--mute);margin:0}
+.upbox{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.upbox h3{margin:0;font-size:17px}.upbox .sub{font-weight:600;margin-top:6px}.upbox .sub span{font-weight:400;color:var(--mute);font-size:14px}
+.fl input[type=text],.fl input[type=password]{min-height:44px;font-size:16px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);-webkit-user-select:text;user-select:text}
+.ups{display:grid;gap:4px;font-size:15px}.ups a{color:var(--sky)}
 </style>
 <details class="setup" id="setup" open>
   <summary>ตั้งค่า เส้นทาง และอุปกรณ์</summary>
@@ -140,6 +144,27 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-of
       <label class="chk"><input type="checkbox" id="sim">ให้เทรนเนอร์ปรับแรงต้านตามความชัน (Sim mode)</label>
       <label class="chk"><input type="checkbox" id="loop">ถึงปลายทางแล้ววนกลับจุดเริ่ม</label>
     </div>
+    <div class="upbox">
+      <h3>อัปโหลดอัตโนมัติเมื่อจบการปั่น</h3>
+      <label class="chk"><input type="checkbox" id="auto">อัปโหลดทันทีที่กด "จบ"</label>
+      <div class="fl">
+        <label class="chk"><input type="checkbox" id="toS">ส่งขึ้น Strava</label>
+        <label class="chk"><input type="checkbox" id="toI">ส่งขึ้น intervals.icu</label>
+      </div>
+      <b class="sub">Strava <span id="st-s"></span></b>
+      <div class="fl">
+        <label>Client ID<input type="text" id="sid" inputmode="numeric" autocomplete="off"></label>
+        <label>Client Secret<input type="password" id="ssec" autocomplete="off"></label>
+      </div>
+      <div class="row"><button id="sConn">เชื่อมต่อ Strava</button><button id="sTest">ทดสอบ</button></div>
+      <b class="sub">intervals.icu <span id="st-i"></span></b>
+      <div class="fl">
+        <label>Athlete ID<input type="text" id="iid" placeholder="i123456" autocomplete="off"></label>
+        <label>API Key<input type="password" id="ikey" autocomplete="off"></label>
+      </div>
+      <div class="row"><button id="iTest">ทดสอบ</button></div>
+      <p class="note" id="upnote">คีย์ทั้งหมดเก็บไว้ในเครื่องนี้เท่านั้น ไม่ได้อยู่ในหน้าเว็บหรือ GitHub</p>
+    </div>
     <p class="note">ไฟล์ที่บันทึกเป็น FIT ประเภท Virtual Ride มีพิกัดตามเส้นทาง Strava จะแสดงเป็นแผนที่ ถ้าขึ้นเป็น Ride ธรรมดา ให้แก้ประเภทใน Strava เป็น Virtual Ride · เปิดหน้าจอค้างไว้ตลอดการปั่น ถ้าออกจากแอป Bluetooth อาจหลุด</p>
   </div>
 </details>
@@ -160,7 +185,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-of
     <div class="row">
       <button class="pri" id="sv">บันทึกไฟล์ FIT</button>
       <button id="sh">แชร์ไฟล์</button>
+      <button id="upl">อัปโหลด</button>
     </div>
+    <div class="ups" id="ups"></div>
     <div class="row">
       <button id="resume">ปั่นต่อ</button>
       <button id="drop">ทิ้งและเริ่มใหม่</button>
@@ -440,15 +467,95 @@ $('fin').addEventListener('click',()=>{
   const s=stats(st.samples);
   const cells=[['เวลา',hms(s.t)],['ระยะ',s.km.toFixed(2)+' km'],['กำลังเฉลี่ย',Math.round(s.ap)+' W'],['ความเร็วเฉลี่ย',s.spd.toFixed(1)+' km/h'],['HR เฉลี่ย',s.hr?Math.round(s.hr)+' bpm':'--'],['IF',(s.ap/cfg.ftp).toFixed(2)]];
   $('sum').innerHTML=cells.map(c=>'<div><b>'+c[0]+'</b><span class="num">'+c[1]+'</span></div>').join('');
-  $('modal').classList.add('show')});
+  $('modal').classList.add('show');
+  if(up.auto&&(up.toS||up.toI))uploadAll()});
 $('sv').addEventListener('click',()=>download(st.samples));
 $('sh').addEventListener('click',()=>share(st.samples));
 $('resume').addEventListener('click',()=>{$('modal').classList.remove('show')});
 $('drop').addEventListener('click',e=>{const b=e.currentTarget;
   if(!b.dataset.c){b.dataset.c=1;b.textContent='แตะอีกครั้ง ข้อมูลที่ยังไม่บันทึกจะหาย';setTimeout(()=>{delete b.dataset.c;b.textContent='ทิ้งและเริ่มใหม่'},4000);return}
   delete b.dataset.c;b.textContent='ทิ้งและเริ่มใหม่';
-  st.samples=[];st.phys={v:0,d:0,odo:0};st.startWall=0;st.lastSec=0;del('vr_bak');$('bak').classList.remove('show');
+  st.samples=[];st.phys={v:0,d:0,odo:0};st.startWall=0;st.lastSec=0;del('vr_bak');upDone={s:null,i:null};$('ups').innerHTML='';$('bak').classList.remove('show');
   $('modal').classList.remove('show');$('go').textContent='เริ่มปั่น';$('fin').disabled=true;say('พร้อมเริ่มใหม่');drawAll()});
+
+/* ---------- uploads (Strava + intervals.icu) ---------- */
+const up=load('vr_up',{auto:true,toS:true,toI:false,sid:'',ssec:'',iid:'',ikey:'',tok:null});
+const saveUp=()=>save('vr_up',up);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const REDIR=location.origin+location.pathname;
+let upDone={s:null,i:null},upBusy=false;
+['sid','ssec','iid','ikey'].forEach(k=>{const el=$(k);el.value=up[k]||'';el.addEventListener('change',()=>{up[k]=el.value.trim();if(k==='sid'||k==='ssec')up.tok=null;saveUp();upStat()})});
+[['auto','auto'],['toS','toS'],['toI','toI']].forEach(([id,k])=>{const el=$(id);el.checked=!!up[k];el.addEventListener('change',()=>{up[k]=el.checked;saveUp()})});
+function upStat(){
+  $('st-s').textContent=up.tok?'· เชื่อมต่อแล้ว'+(up.tok.name?' ('+up.tok.name+')':''):'· ยังไม่ได้เชื่อมต่อ';
+  $('st-i').textContent=up.iid&&up.ikey?'· ใส่คีย์แล้ว':'· ยังไม่ได้ใส่คีย์'}
+function note(t){$('upnote').textContent=t}
+function netErr(e){return /fetch|load failed|network/i.test(e.message)?'ติดต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด หรือเซิร์ฟเวอร์ไม่ยอมให้เว็บเรียกตรง)':e.message}
+async function sToken(body){
+  const r=await fetch('https://www.strava.com/oauth/token',{method:'POST',body:new URLSearchParams(Object.assign({client_id:up.sid,client_secret:up.ssec},body))});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token)throw new Error(j.message||('HTTP '+r.status));
+  const a=j.athlete;up.tok={a:j.access_token,r:j.refresh_token,e:j.expires_at,name:a?[a.firstname,a.lastname].filter(Boolean).join(' '):(up.tok&&up.tok.name)};
+  saveUp();upStat()}
+async function sAccess(){
+  if(!up.tok)throw new Error('ยังไม่ได้เชื่อมต่อ Strava');
+  if(up.tok.e*1000<Date.now()+120000)await sToken({grant_type:'refresh_token',refresh_token:up.tok.r});
+  return up.tok.a}
+$('sConn').addEventListener('click',()=>{
+  if(!up.sid||!up.ssec){note('ใส่ Client ID และ Client Secret ก่อน');return}
+  location.href='https://www.strava.com/oauth/authorize?'+new URLSearchParams({client_id:up.sid,response_type:'code',redirect_uri:REDIR,approval_prompt:'auto',scope:'read,activity:write'})});
+$('sTest').addEventListener('click',async()=>{note('กำลังทดสอบ Strava…');
+  try{const t=await sAccess();const r=await fetch('https://www.strava.com/api/v3/athlete',{headers:{Authorization:'Bearer '+t}});const j=await r.json();if(!r.ok)throw new Error(j.message||('HTTP '+r.status));note('Strava ใช้ได้: '+[j.firstname,j.lastname].filter(Boolean).join(' '))}
+  catch(e){note('Strava: '+netErr(e))}});
+$('iTest').addEventListener('click',async()=>{note('กำลังทดสอบ intervals.icu…');
+  try{const r=await fetch('https://intervals.icu/api/v1/athlete/'+encodeURIComponent(up.iid),{headers:{Authorization:'Basic '+btoa('API_KEY:'+up.ikey)}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));note('intervals.icu ใช้ได้: '+(j.name||up.iid))}
+  catch(e){note('intervals.icu: '+netErr(e))}});
+{ /* back from Strava authorize page */
+  const qs=new URLSearchParams(location.search);
+  if(qs.has('code')||qs.has('error')){
+    history.replaceState(null,'',REDIR);$('setup').open=true;
+    if(!qs.has('code'))note('ยกเลิกการเชื่อมต่อ Strava');
+    else if(!(qs.get('scope')||'').includes('activity:write'))note('ต้องติ๊กอนุญาต "Upload your activities" ด้วย ลองกดเชื่อมต่อใหม่');
+    else sToken({code:qs.get('code'),grant_type:'authorization_code'}).then(()=>note('เชื่อมต่อ Strava แล้ว')).catch(e=>note('เชื่อม Strava ไม่สำเร็จ: '+netErr(e)))}}
+async function upStrava(file,name){
+  const t=await sAccess(),fd=new FormData();
+  fd.append('file',file);fd.append('data_type','fit');fd.append('name',name);fd.append('external_id',file.name);
+  let r=await fetch('https://www.strava.com/api/v3/uploads',{method:'POST',headers:{Authorization:'Bearer '+t},body:fd});
+  let j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
+  for(let i=0;i<40&&!j.activity_id;i++){
+    if(j.error){const m=String(j.error).match(/activities\/(\d+)/);if(/duplicate/i.test(j.error))return{id:m&&m[1],dup:true};throw new Error(j.error)}
+    await sleep(2000);
+    r=await fetch('https://www.strava.com/api/v3/uploads/'+j.id,{headers:{Authorization:'Bearer '+t}});j=await r.json().catch(()=>({}))}
+  if(!j.activity_id)return{pending:true};
+  try{await fetch('https://www.strava.com/api/v3/activities/'+j.activity_id,{method:'PUT',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({sport_type:'VirtualRide'})})}catch(e){}
+  return{id:j.activity_id}}
+async function upIcu(file,name){
+  if(!up.iid||!up.ikey)throw new Error('ยังไม่ได้ใส่ Athlete ID / API Key');
+  const fd=new FormData();fd.append('file',file);
+  const r=await fetch('https://intervals.icu/api/v1/athlete/'+encodeURIComponent(up.iid)+'/activities?name='+encodeURIComponent(name),{method:'POST',headers:{Authorization:'Basic '+btoa('API_KEY:'+up.ikey)},body:fd});
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.error)||('HTTP '+r.status));
+  return{id:j&&j[0]&&j[0].id,dup:r.status===200}}
+function upLine(k,html){let el=$('ups-'+k);if(!el){el=document.createElement('div');el.id='ups-'+k;$('ups').appendChild(el)}el.innerHTML=html}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function uploadAll(){
+  if(upBusy||!st.samples.length)return;
+  if(!up.toS&&!up.toI){upLine('x','ยังไม่ได้เลือกที่อัปโหลด ตั้งค่าได้ในหน้าตั้งค่า');return}
+  upBusy=true;$('upl').disabled=true;
+  const f=fitFile(st.samples),name='Virtual Ride'+(st.route?' · '+st.route.name:'');
+  const jobs=[];
+  if(up.toS&&!upDone.s)jobs.push((async()=>{upLine('s','Strava: กำลังอัปโหลด…');
+    try{const r=await upStrava(f,name);
+      if(r.pending){upLine('s','Strava: ส่งไฟล์แล้ว กำลังประมวลผล ดูในแอป Strava อีกสักครู่');upDone.s=true}
+      else{upDone.s=true;upLine('s','Strava: '+(r.dup?'มีกิจกรรมนี้อยู่แล้ว':'อัปโหลดแล้ว')+(r.id?' · <a href="https://www.strava.com/activities/'+esc(r.id)+'" target="_blank" rel="noopener">เปิดดู</a>':''))}}
+    catch(e){upLine('s','Strava: ไม่สำเร็จ · '+esc(netErr(e)))}})());
+  if(up.toI&&!upDone.i)jobs.push((async()=>{upLine('i','intervals.icu: กำลังอัปโหลด…');
+    try{const r=await upIcu(f,name);upDone.i=true;
+      upLine('i','intervals.icu: '+(r.dup?'มีกิจกรรมนี้อยู่แล้ว':'อัปโหลดแล้ว')+(r.id?' · <a href="https://intervals.icu/activities/'+esc(r.id)+'" target="_blank" rel="noopener">เปิดดู</a>':''))}
+    catch(e){upLine('i','intervals.icu: ไม่สำเร็จ · '+esc(netErr(e)))}})());
+  await Promise.all(jobs);upBusy=false;$('upl').disabled=false;
+  if((!up.toS||upDone.s)&&(!up.toI||upDone.i))say('อัปโหลดเรียบร้อย')}
+$('upl').addEventListener('click',uploadAll);
+upStat();
 
 /* ---------- drawing ---------- */
 function fit(cv){const r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1,W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
