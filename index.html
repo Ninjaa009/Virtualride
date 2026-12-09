@@ -204,6 +204,24 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-of
 </details>
 
 <style>
+.hlist{display:grid;gap:10px}
+.hitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px;background:var(--bg)}
+.hitem .hd{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.hitem .hd b{font-weight:600}.hitem .hd span{color:var(--mute);font-size:14px}
+.hitem .row button{min-height:44px;padding:0 14px}
+.badge{font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.badge.ok{border-color:var(--ok);color:var(--ok)}
+.hmsg{font-size:14px;color:var(--mute)}
+</style>
+<details class="setup" id="hist">
+  <summary>การปั่นที่บันทึกไว้ <span id="hcount"></span></summary>
+  <div class="sbody">
+    <div class="hlist" id="hlist"></div>
+    <p class="note" id="hnote">ทุกครั้งที่กด "จบ" แอปจะเก็บไฟล์ FIT ไว้ในเครื่องนี้ให้อัตโนมัติ จนกว่าจะกดลบเอง</p>
+  </div>
+</details>
+
+<style>
 .modal{position:fixed;inset:0;background:rgba(3,10,14,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
 .modal.show{display:flex}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(520px,100%);display:grid;gap:14px}
@@ -559,15 +577,17 @@ $('bakDrop').addEventListener('click',e=>{const b=e.currentTarget;if(b.dataset.c
 /* ---------- finish & export ---------- */
 function fname(sm){const d=new Date(sm[0][0]*1000),z=n=>String(n).padStart(2,'0');return 'VirtualRide_'+d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'.fit'}
 function fitFile(sm){return new File([VR.buildFIT(sm,{tzOffsetSec:-new Date().getTimezoneOffset()*60})],fname(sm),{type:'application/octet-stream'})}
-function download(sm,name){
-  try{const f=fitFile(sm),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
-    $('svmsg').textContent='บันทึก '+f.name+' แล้ว ถ้าไฟล์ไม่ขึ้น ลองปุ่ม "แชร์ไฟล์" แล้วเลือกบันทึกไปที่แอปไฟล์';say('บันทึก '+f.name)}
-  catch(e){$('svmsg').textContent='บันทึกไม่ได้: '+e.message}}
-async function share(sm){
-  try{const f=fitFile(sm);
-    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:f.name});$('svmsg').textContent='ส่งไฟล์แล้ว'}
-    else $('svmsg').textContent='เบราว์เซอร์นี้แชร์ไฟล์ไม่ได้ ใช้ปุ่มบันทึกแทน'}
-  catch(e){if(e.name!=='AbortError')$('svmsg').textContent='แชร์ไม่ได้: '+e.message}}
+function saveFile(f,msg){
+  msg=msg||(t=>{$('svmsg').textContent=t});
+  try{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+    msg('บันทึก '+f.name+' แล้ว ถ้าไฟล์ไม่ขึ้น ลองปุ่ม "แชร์" แล้วเลือกบันทึกไปที่แอปไฟล์')}
+  catch(e){msg('บันทึกไม่ได้: '+e.message)}}
+async function shareFile(f,msg){
+  msg=msg||(t=>{$('svmsg').textContent=t});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:f.name});msg('ส่งไฟล์แล้ว')}
+    else msg('เบราว์เซอร์นี้แชร์ไฟล์ไม่ได้ ใช้ปุ่มบันทึกแทน')}
+  catch(e){if(e.name!=='AbortError')msg('แชร์ไม่ได้: '+e.message)}}
+function download(sm){try{saveFile(fitFile(sm))}catch(e){$('svmsg').textContent='สร้างไฟล์ไม่ได้: '+e.message}}
 function hms(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
 function stats(sm){const n=sm.length;let p=0,h=0,hn=0;sm.forEach(s=>{p+=s[6];if(s[7]){h+=s[7];hn++}});
   return{t:n,km:n?sm[n-1][4]/1000:0,ap:n?p/n:0,hr:hn?h/hn:0,spd:n?sm[n-1][4]/n*3.6:0}}
@@ -577,9 +597,9 @@ $('fin').addEventListener('click',()=>{
   const cells=[['เวลา',hms(s.t)],['ระยะ',s.km.toFixed(2)+' km'],['กำลังเฉลี่ย',Math.round(s.ap)+' W'],['ความเร็วเฉลี่ย',s.spd.toFixed(1)+' km/h'],['HR เฉลี่ย',s.hr?Math.round(s.hr)+' bpm':'--'],['IF',(s.ap/cfg.ftp).toFixed(2)]];
   $('sum').innerHTML=cells.map(c=>'<div><b>'+c[0]+'</b><span class="num">'+c[1]+'</span></div>').join('');
   $('modal').classList.add('show');
-  if(up.auto&&(up.toS||up.toI))uploadAll()});
+  saveRide().then(()=>{if(up.auto&&(up.toS||up.toI))uploadAll()})});
 $('sv').addEventListener('click',()=>download(st.samples));
-$('sh').addEventListener('click',()=>share(st.samples));
+$('sh').addEventListener('click',()=>shareFile(fitFile(st.samples)));
 $('resume').addEventListener('click',()=>{$('modal').classList.remove('show')});
 $('drop').addEventListener('click',e=>{const b=e.currentTarget;
   if(!b.dataset.c){b.dataset.c=1;b.textContent='แตะอีกครั้ง ข้อมูลที่ยังไม่บันทึกจะหาย';setTimeout(()=>{delete b.dataset.c;b.textContent='ทิ้งและเริ่มใหม่'},4000);return}
@@ -655,16 +675,68 @@ async function uploadAll(){
   if(up.toS&&!upDone.s)jobs.push((async()=>{upLine('s','Strava: กำลังอัปโหลด…');
     try{const r=await upStrava(f,name);
       if(r.pending){upLine('s','Strava: ส่งไฟล์แล้ว กำลังประมวลผล ดูในแอป Strava อีกสักครู่');upDone.s=true}
-      else{upDone.s=true;upLine('s','Strava: '+(r.dup?'มีกิจกรรมนี้อยู่แล้ว':'อัปโหลดแล้ว')+(r.id?' · <a href="https://www.strava.com/activities/'+esc(r.id)+'" target="_blank" rel="noopener">เปิดดู</a>':''))}}
+      else{upDone.s=true;markUp('s',r.id||true);upLine('s','Strava: '+(r.dup?'มีกิจกรรมนี้อยู่แล้ว':'อัปโหลดแล้ว')+(r.id?' · <a href="https://www.strava.com/activities/'+esc(r.id)+'" target="_blank" rel="noopener">เปิดดู</a>':''))}}
     catch(e){upLine('s','Strava: ไม่สำเร็จ · '+esc(netErr(e)))}})());
   if(up.toI&&!upDone.i)jobs.push((async()=>{upLine('i','intervals.icu: กำลังอัปโหลด…');
-    try{const r=await upIcu(f,name);upDone.i=true;
+    try{const r=await upIcu(f,name);upDone.i=true;markUp('i',r.id||true);
       upLine('i','intervals.icu: '+(r.dup?'มีกิจกรรมนี้อยู่แล้ว':'อัปโหลดแล้ว')+(r.id?' · <a href="https://intervals.icu/activities/'+esc(r.id)+'" target="_blank" rel="noopener">เปิดดู</a>':''))}
     catch(e){upLine('i','intervals.icu: ไม่สำเร็จ · '+esc(netErr(e)))}})());
   await Promise.all(jobs);upBusy=false;$('upl').disabled=false;
   if((!up.toS||upDone.s)&&(!up.toI||upDone.i))say('อัปโหลดเรียบร้อย')}
 $('upl').addEventListener('click',uploadAll);
 upStat();
+
+
+/* ---------- ride history (IndexedDB, survives closing the app) ---------- */
+let dbP=null,curRide=null;
+function db(){if(!dbP)dbP=new Promise((res,rej)=>{try{const r=indexedDB.open('vr',1);r.onupgradeneeded=()=>r.result.createObjectStore('rides',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbP}
+async function idb(mode,fn){const d=await db();return new Promise((res,rej)=>{const t=d.transaction('rides',mode),rq=fn(t.objectStore('rides'));t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+const rideGet=id=>idb('readonly',s=>s.get(id)),ridePut=r=>idb('readwrite',s=>s.put(r)),rideDel=id=>idb('readwrite',s=>s.delete(id)),rideAll=()=>idb('readonly',s=>s.getAll());
+async function saveRide(){
+  if(!st.samples.length)return;
+  try{
+    const sm=st.samples,s=stats(sm),f=fitFile(sm),id=sm[0][0];
+    const old=await rideGet(id).catch(()=>null);
+    const rec={id,fname:f.name,name:'Virtual Ride'+(st.route?' · '+st.route.name:''),t:s.t,km:s.km,ap:s.ap,hr:s.hr,fit:await f.arrayBuffer(),up:old&&old.t===s.t?old.up:{}};
+    await ridePut(rec);curRide=id;
+    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+    $('svmsg').textContent='เก็บการปั่นนี้ไว้ในแอปแล้ว ดูย้อนหลังได้ที่ "การปั่นที่บันทึกไว้"';listRides()}
+  catch(e){$('svmsg').textContent='เก็บในแอปไม่ได้ ('+e.message+') กดบันทึกไฟล์ FIT ไว้ก่อน'}}
+async function markUp(k,v){if(curRide==null)return;try{const r=await rideGet(curRide);if(r){r.up=r.up||{};r.up[k]=v;await ridePut(r);listRides()}}catch(e){}}
+const recFile=r=>new File([r.fit],r.fname,{type:'application/octet-stream'});
+async function listRides(){
+  let all;try{all=await rideAll()}catch(e){$('hnote').textContent='เครื่องนี้เก็บข้อมูลในแอปไม่ได้ ใช้ปุ่มบันทึกไฟล์ FIT แทน';return}
+  all.sort((a,b)=>b.id-a.id);$('hcount').textContent=all.length?'('+all.length+')':'';
+  const L=$('hlist');L.textContent='';
+  if(!all.length){const p=document.createElement('p');p.className='note';p.textContent='ยังไม่มีการปั่นที่บันทึกไว้';L.appendChild(p);return}
+  for(const r of all){
+    const it=document.createElement('div');it.className='hitem';
+    const hd=document.createElement('div');hd.className='hd';
+    const b=document.createElement('b');b.textContent=new Date(r.id*1000).toLocaleString('th-TH',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    const sp=document.createElement('span');sp.textContent=r.name+' · '+hms(r.t)+' · '+r.km.toFixed(1)+' km · '+Math.round(r.ap)+' W'+(r.hr?' · '+Math.round(r.hr)+' bpm':'');
+    const bs=document.createElement('span');bs.className='badge'+(r.up&&r.up.s?' ok':'');bs.textContent=r.up&&r.up.s?'Strava ✓':'Strava –';
+    const bi=document.createElement('span');bi.className='badge'+(r.up&&r.up.i?' ok':'');bi.textContent=r.up&&r.up.i?'intervals ✓':'intervals –';
+    hd.append(b,sp,bs,bi);
+    const msg=document.createElement('div');msg.className='hmsg';const say2=t=>{msg.textContent=t};
+    const row=document.createElement('div');row.className='row';
+    const mk=(t,fn)=>{const x=document.createElement('button');x.textContent=t;x.addEventListener('click',fn);row.appendChild(x);return x};
+    mk('บันทึกไฟล์ FIT',()=>saveFile(recFile(r),say2));
+    mk('แชร์',()=>shareFile(recFile(r),say2));
+    const ub=mk('อัปโหลด',async()=>{
+      if(!up.toS&&!up.toI){say2('ยังไม่ได้เลือกที่อัปโหลดในหน้าตั้งค่า');return}
+      ub.disabled=true;const f=recFile(r),out=[];r.up=r.up||{};
+      if(up.toS&&!r.up.s){say2('กำลังส่งขึ้น Strava…');try{const x=await upStrava(f,r.name);r.up.s=x.id||true;out.push(x.dup?'Strava: มีอยู่แล้ว':'Strava: สำเร็จ')}catch(e){out.push('Strava: '+netErr(e))}}
+      if(up.toI&&!r.up.i){say2('กำลังส่งขึ้น intervals.icu…');try{const x=await upIcu(f,r.name);r.up.i=x.id||true;out.push(x.dup?'intervals: มีอยู่แล้ว':'intervals: สำเร็จ')}catch(e){out.push('intervals: '+netErr(e))}}
+      try{await ridePut(r)}catch(e){}
+      ub.disabled=false;
+      bs.className='badge'+(r.up.s?' ok':'');bs.textContent=r.up.s?'Strava ✓':'Strava –';
+      bi.className='badge'+(r.up.i?' ok':'');bi.textContent=r.up.i?'intervals ✓':'intervals –';
+      say2(out.length?out.join(' · '):'อัปโหลดครบแล้ว')});
+    mk('ลบ',async e=>{const x=e.currentTarget;
+      if(!x.dataset.c){x.dataset.c=1;x.textContent='แตะอีกครั้งเพื่อลบถาวร';setTimeout(()=>{delete x.dataset.c;x.textContent='ลบ'},4000);return}
+      try{await rideDel(r.id)}catch(err){}listRides()});
+    it.append(hd,row,msg);L.appendChild(it)}}
+listRides();
 
 /* ---------- planned workouts from intervals.icu ---------- */
 function woAt(t){let s=0;for(let i=0;i<wo.segs.length;i++){const g=wo.segs[i];if(t<s+g.d)return{i,seg:g,f:(t-s)/g.d,left:s+g.d-t,start:s};s+=g.d}return null}
