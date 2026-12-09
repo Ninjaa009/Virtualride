@@ -7,6 +7,7 @@
 <title>Virtual Ride</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 /* VOICE: calm head-unit, readable at arm's length while riding
    IDEA: a bike computer screen laid over a route card
@@ -75,15 +76,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-of
 </main>
 
 <style>
-.figs{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:12px;padding:0 16px}
-.fig{position:relative;min-height:170px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.figs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;padding:0 16px}
+.fig{position:relative;min-height:300px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig canvas,#map{position:absolute;inset:0;width:100%;height:100%}
+#map{z-index:1;background:#dfe7ea}#map.off{display:none}
 .fig .lbl{position:absolute;left:12px;top:8px;font-size:13px;color:var(--mute)}
-@media(max-width:820px){.figs{grid-template-columns:1fr}.fig.map{min-height:220px}}
+.follow{position:absolute;right:10px;bottom:28px;z-index:500;display:none;min-height:44px;background:#fff;color:#0b1d26;border:0;box-shadow:0 2px 8px rgba(0,0,0,.35);font-weight:600}
+.follow.show{display:block}
+.leaflet-container{font:13px Sarabun,sans-serif}
+@media(max-width:820px){.figs{grid-template-columns:1fr}.fig{min-height:180px}.fig.map{min-height:340px}}
 </style>
 <section class="figs">
   <div class="fig"><canvas id="cv-prof"></canvas><span class="lbl">ความสูงตามเส้นทาง</span></div>
-  <div class="fig map"><canvas id="cv-map"></canvas><span class="lbl">เส้นทาง</span></div>
+  <div class="fig map"><canvas id="cv-map"></canvas><div id="map" class="off"></div><button class="follow" id="follow">ติดตามตำแหน่ง</button></div>
 </section>
 
 <style>
@@ -256,6 +261,7 @@ var VR = (function(){
 })();
 if(typeof module!=='undefined')module.exports=VR;
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 
 <script>
 {
@@ -289,7 +295,7 @@ function parseGPX(txt,fname){
 function setRoute(r){
   st.route=r;st.phys.d=0;
   $('rname').textContent=r.name+' · '+(r.total/1000).toFixed(1)+' km · ไต่ '+Math.round(r.asc)+' m';
-  mapCache=null;readyCheck();drawAll()}
+  mapCache=null;mapRoute(r);readyCheck();drawAll()}
 $('gpx').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   if(st.samples.length){say('ปั่นค้างอยู่ จบหรือทิ้งการปั่นก่อนเปลี่ยนเส้นทาง');e.target.value='';return}
@@ -372,7 +378,8 @@ function start(){
   if(!st.route)return;
   if(!st.tDev&&!st.demo){say('ยังไม่ได้เชื่อมต่อเทรนเนอร์ หรือเปิดโหมดทดลอง');return}
   st.running=true;if(!st.startWall)st.startWall=Date.now();
-  $('go').textContent='หยุดพัก';$('fin').disabled=false;$('setup').open=false;lockScreen();say('กำลังปั่น')}
+  $('go').textContent='หยุดพัก';$('fin').disabled=false;$('setup').open=false;lockScreen();say('กำลังปั่น');
+  if(map&&follow){const p=VR.at(st.route,st.phys.d);map.setView([p.lat,p.lon],Math.max(map.getZoom(),16),{animate:false})}}
 function pause(t){st.running=false;$('go').textContent='ปั่นต่อ';say(t||'หยุดพัก');backup();try{wake&&wake.release()}catch(e){}wake=null}
 $('go').addEventListener('click',()=>st.running?pause():start());
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();$('go').click()}});
@@ -476,7 +483,43 @@ function drawMap(){
   const cp=VR.at(r,st.phys.d),q2=P(cp.lat,cp.lon);if(on){x.lineTo(q2[0],q2[1]);x.strokeStyle='#ff6b4a';x.lineWidth=4*k;x.stroke()}
   x.fillStyle='#5fd39a';x.beginPath();x.arc(pts[0][0][0],pts[0][0][1],4*k,0,7);x.fill();
   x.fillStyle='#ff6b4a';x.strokeStyle='#fff';x.lineWidth=2*k;x.beginPath();x.arc(q2[0],q2[1],7*k,0,7);x.fill();x.stroke()}
-function drawAll(){drawProf();drawMap()}
+/* real map (Leaflet); falls back to the outline canvas when the library or tiles are unavailable */
+let map=null,mR=null,mD=null,mDot=null,mPts=null,follow=true,mLastD=-1;
+function initMap(){
+  if(!window.L)return;
+  try{
+    $('map').classList.remove('off');
+    map=L.map('map',{zoomControl:true,attributionControl:true,preferCanvas:true}).setView([15.7,100.13],12);
+    const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'});
+    const base=cfg.sat?sat:street;base.addTo(map);
+    L.control.layers({'แผนที่':street,'ดาวเทียม':sat},null,{position:'topright'}).addTo(map);
+    map.on('baselayerchange',e=>{cfg.sat=e.layer===sat;save('vr_cfg',cfg)});
+    map.on('dragstart',()=>{follow=false;$('follow').classList.add('show')});
+    $('follow').addEventListener('click',()=>{follow=true;$('follow').classList.remove('show');if(st.route){const p=VR.at(st.route,st.phys.d);map.setView([p.lat,p.lon],Math.max(map.getZoom(),16),{animate:false})}});
+    new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
+  }catch(e){map=null;$('map').classList.add('off')}}
+function mapRoute(r){
+  if(!map)return;
+  [mR,mD,mDot].forEach(l=>l&&l.remove());
+  const n=r.lat.length,stp=Math.max(1,Math.floor(n/3000));mPts=[];
+  for(let i=0;i<n;i+=stp)mPts.push([r.lat[i],r.lon[i],r.cum[i]]);
+  if(mPts[mPts.length-1][2]!==r.total)mPts.push([r.lat[n-1],r.lon[n-1],r.total]);
+  const ll=mPts.map(p=>[p[0],p[1]]);
+  mR=L.polyline(ll,{color:'#1f6fd1',weight:5,opacity:.75}).addTo(map);
+  mD=L.polyline([],{color:'#ff6b4a',weight:6,opacity:.95}).addTo(map);
+  L.circleMarker(ll[0],{radius:6,color:'#fff',weight:2,fillColor:'#2fb36d',fillOpacity:1}).addTo(map);
+  mDot=L.circleMarker(ll[0],{radius:9,color:'#fff',weight:3,fillColor:'#ff6b4a',fillOpacity:1}).addTo(map);
+  map.invalidateSize();map.fitBounds(mR.getBounds(),{padding:[20,20],animate:false});mLastD=-1}
+function updateMap(){
+  if(!map||!mPts||!st.route)return;
+  const d=st.phys.d;if(Math.abs(d-mLastD)<0.5)return;mLastD=d;
+  const p=VR.at(st.route,d),cur=[p.lat,p.lon];
+  mDot.setLatLng(cur);
+  let lo=0,hi=mPts.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(mPts[m][2]<=d)lo=m;else hi=m}
+  const done=[];for(let i=0;i<=lo;i++)done.push([mPts[i][0],mPts[i][1]]);done.push(cur);mD.setLatLngs(done);
+  if(follow&&st.running)map.panTo(cur,{animate:true,duration:0.45})}
+function drawAll(){drawProf();if(map)updateMap();else drawMap()}
 const ro=new ResizeObserver(()=>{mapCache=null;drawAll()});ro.observe($('cv-prof'));ro.observe($('cv-map'));
 
 function render(){
@@ -495,6 +538,7 @@ function render(){
     $('m-left').textContent=((st.route.total-st.phys.d)/1000).toFixed(2);$('m-dtot').textContent='km (เส้นทาง '+(st.route.total/1000).toFixed(1)+')';drawAll()}}
 setInterval(render,500);
 
+initMap();
 /* restore last route */
 const g0=load('vr_gpx',null);
 if(g0&&g0.t){try{setRoute(parseGPX(g0.t,g0.n||'route.gpx'));say('โหลดเส้นทางล่าสุดแล้ว เชื่อมต่อเทรนเนอร์เพื่อเริ่ม')}catch(e){}}
