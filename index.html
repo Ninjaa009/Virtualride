@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Virtual Ride</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm head-unit, readable at arm's length while riding
+   IDEA: a bike computer screen laid over a route card
+   PICTURE: elevation profile + route outline with the rider's dot
+   COLOUR/TYPE: deep lake-blue ground, coral power, sky profile; Barlow Condensed numbers, Sarabun Thai
+   LAYOUT: status bar, big power, metric grid, profile, controls */
+:root{--bg:#0b1d26;--panel:#10283a;--line:#23465c;--ink:#eef5f8;--mute:#8fb0c2;--acc:#ff6b4a;--sky:#7cc8ff;--ok:#5fd39a;--warn:#ffc35c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 Sarabun,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.num{font-family:"Barlow Condensed",system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#2a0d05;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.top h1{font-size:20px;margin:0 8px 0 0;font-weight:600}
+.rname{color:var(--mute);flex:1 1 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:#45606f}
+.pill.on{color:var(--ink)}.pill.on i{background:var(--ok)}.pill.wait i{background:var(--warn)}
+</style>
+<header class="top">
+  <h1>Virtual Ride</h1>
+  <span class="rname" id="rname">ยังไม่ได้โหลดเส้นทาง</span>
+  <span class="pill" id="p-t"><i></i><span>เทรนเนอร์</span></span>
+  <span class="pill" id="p-h"><i></i><span>HR</span></span>
+  <span class="pill" id="p-s"><i></i><span>Sim</span></span>
+</header>
+
+<style>
+.bak{display:none;margin:12px 16px 0;padding:12px 14px;border:1px solid var(--warn);border-radius:12px;gap:10px;flex-wrap:wrap;align-items:center}
+.bak.show{display:flex}.bak span{flex:1 1 220px}
+</style>
+<div class="bak" id="bak"><span id="baktxt"></span><button id="bakSave">บันทึกเป็น FIT</button><button id="bakDrop">ทิ้ง</button></div>
+
+<style>
+.dash{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:12px;padding:12px 16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between}
+.tile b{font-weight:400;font-size:14px;color:var(--mute)}
+.tile .num{font-size:clamp(30px,3.4vw,52px);margin-top:6px;white-space:nowrap}
+.tile small{font-size:14px;color:var(--mute);font-family:Sarabun,sans-serif;font-weight:400}
+.pw{grid-row:span 2}.pw .num{font-size:clamp(72px,13vw,150px);color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:820px){.dash{grid-template-columns:1fr}.pw{grid-row:auto}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main class="dash">
+  <div class="tile pw"><b>กำลัง (เฉลี่ย 3 วิ)</b><div class="num" id="m-pw">0</div><small><span id="m-ftp">0</span>% FTP · ขณะนี้ <span id="m-pwi">0</span> W</small></div>
+  <div class="grid">
+    <div class="tile"><b>ความเร็ว</b><div class="num" id="m-spd">0.0</div><small>km/h</small></div>
+    <div class="tile"><b>ระยะทาง</b><div class="num" id="m-dist">0.00</div><small id="m-dtot">km</small></div>
+    <div class="tile"><b>เวลาปั่น</b><div class="num" id="m-time">0:00:00</div><small id="m-avg">เฉลี่ย 0 W</small></div>
+    <div class="tile"><b>ความชัน</b><div class="num" id="m-grade">0.0%</div><small id="m-ele">0 m</small></div>
+    <div class="tile"><b>หัวใจ</b><div class="num" id="m-hr">--</div><small>bpm</small></div>
+    <div class="tile"><b>รอบขา</b><div class="num" id="m-cad">--</div><small>rpm</small></div>
+    <div class="tile"><b>ไต่สะสม</b><div class="num" id="m-asc">0</div><small>m</small></div>
+    <div class="tile"><b>เหลืออีก</b><div class="num" id="m-left">--</div><small>km</small></div>
+  </div>
+</main>
+
+<style>
+.figs{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:12px;padding:0 16px}
+.fig{position:relative;min-height:170px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig .lbl{position:absolute;left:12px;top:8px;font-size:13px;color:var(--mute)}
+@media(max-width:820px){.figs{grid-template-columns:1fr}.fig.map{min-height:220px}}
+</style>
+<section class="figs">
+  <div class="fig"><canvas id="cv-prof"></canvas><span class="lbl">ความสูงตามเส้นทาง</span></div>
+  <div class="fig map"><canvas id="cv-map"></canvas><span class="lbl">เส้นทาง</span></div>
+</section>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:10px;padding:12px 16px;align-items:center}
+.ctl #go{min-width:150px}
+.msg{flex:1 1 220px;color:var(--mute);font-size:15px}
+</style>
+<section class="ctl">
+  <button class="pri" id="go" disabled>เริ่มปั่น</button>
+  <button id="fin" disabled>จบ</button>
+  <span class="msg" id="msg">โหลดไฟล์ GPX แล้วเชื่อมต่อเทรนเนอร์เพื่อเริ่ม</span>
+</section>
+
+<style>
+.setup{margin:4px 16px 24px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.setup summary{padding:14px 16px;cursor:pointer;font-weight:600;min-height:48px}
+.sbody{padding:0 16px 16px;display:grid;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.fl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.fl label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.fl input[type=number]{min-height:44px;font-size:16px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px}
+.chk input{width:22px;height:22px}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.demo{display:none;gap:12px;align-items:center}.demo.show{display:flex}
+.demo input{flex:1;accent-color:var(--acc);height:44px}
+.note{font-size:14px;color:var(--mute);margin:0}
+</style>
+<details class="setup" id="setup" open>
+  <summary>ตั้งค่า เส้นทาง และอุปกรณ์</summary>
+  <div class="sbody">
+    <div class="row">
+      <span class="file"><button tabindex="-1">โหลดไฟล์ GPX</button><input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml"></span>
+      <button id="cT">เชื่อมต่อเทรนเนอร์</button>
+      <button id="cH">เชื่อมต่อสายวัด HR</button>
+      <button id="cD">โหมดทดลอง (ไม่มีเทรนเนอร์)</button>
+    </div>
+    <div class="demo" id="demo"><span class="num" style="font-size:28px;width:84px" id="dwv">150 W</span><input type="range" id="dw" min="0" max="450" step="5" value="150" aria-label="วัตต์จำลอง"></div>
+    <div class="fl">
+      <label>น้ำหนักตัว (kg)<input type="number" id="rider" step="0.5" min="30" max="200"></label>
+      <label>น้ำหนักจักรยาน (kg)<input type="number" id="bike" step="0.5" min="3" max="30"></label>
+      <label>FTP (W)<input type="number" id="ftp" step="1" min="50" max="600"></label>
+      <label>CdA (m²)<input type="number" id="cda" step="0.01" min="0.15" max="0.6"></label>
+      <label>Crr<input type="number" id="crr" step="0.0005" min="0.002" max="0.012"></label>
+      <label>ความชันที่ส่งให้เทรนเนอร์ (%)<input type="number" id="diff" step="5" min="0" max="100"></label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="sim">ให้เทรนเนอร์ปรับแรงต้านตามความชัน (Sim mode)</label>
+      <label class="chk"><input type="checkbox" id="loop">ถึงปลายทางแล้ววนกลับจุดเริ่ม</label>
+    </div>
+    <p class="note">ไฟล์ที่บันทึกเป็น FIT ประเภท Virtual Ride มีพิกัดตามเส้นทาง Strava จะแสดงเป็นแผนที่ ถ้าขึ้นเป็น Ride ธรรมดา ให้แก้ประเภทใน Strava เป็น Virtual Ride · เปิดหน้าจอค้างไว้ตลอดการปั่น ถ้าออกจากแอป Bluetooth อาจหลุด</p>
+  </div>
+</details>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(3,10,14,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal.show{display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(520px,100%);display:grid;gap:14px}
+.card h2{margin:0;font-size:24px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sum div{display:grid;gap:2px}.sum b{font-weight:400;font-size:13px;color:var(--mute)}.sum .num{font-size:30px}
+.card .row button{flex:1 1 140px}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="card">
+    <h2 id="mt">จบการปั่น</h2>
+    <div class="sum" id="sum"></div>
+    <div class="row">
+      <button class="pri" id="sv">บันทึกไฟล์ FIT</button>
+      <button id="sh">แชร์ไฟล์</button>
+    </div>
+    <div class="row">
+      <button id="resume">ปั่นต่อ</button>
+      <button id="drop">ทิ้งและเริ่มใหม่</button>
+    </div>
+    <p class="note" id="svmsg">อัปโหลดไฟล์ได้ที่ strava.com → ปุ่ม + → Upload activity</p>
+  </div>
+</div>
+
+<script id="core">
+/* Pure functions: no DOM. Tested separately. */
+var VR = (function(){
+  var FIT_EPOCH = 631065600;
+  function hav(a1,o1,a2,o2){var R=6371008.8,r=Math.PI/180,dA=(a2-a1)*r,dO=(o2-o1)*r;var h=Math.sin(dA/2)*Math.sin(dA/2)+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dO/2)*Math.sin(dO/2);return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))}
+  function smooth(ele,cum,w){var out=new Array(ele.length),lo=0,hi=0,sum=0,n=0;
+    for(var i=0;i<ele.length;i++){
+      while(hi<ele.length&&cum[hi]<=cum[i]+w){sum+=ele[hi];n++;hi++}
+      while(cum[lo]<cum[i]-w){sum-=ele[lo];n--;lo++}
+      out[i]=sum/n}
+    return out}
+  /* pts: [{lat,lon,ele}] already extracted */
+  function buildRoute(pts,name){
+    var lat=[],lon=[],ele=[],cum=[];
+    for(var k=0;k<pts.length;k++){var p=pts[k];if(!isFinite(p.lat)||!isFinite(p.lon))continue;
+      if(lat.length){var dd=hav(lat[lat.length-1],lon[lon.length-1],p.lat,p.lon);if(dd<0.5)continue;cum.push(cum[cum.length-1]+dd)}else cum.push(0);
+      lat.push(p.lat);lon.push(p.lon);ele.push(p.ele)}
+    if(lat.length<2)throw new Error('ไม่พบจุดพิกัดในไฟล์ GPX');
+    var last=0,f=ele.find(function(e){return isFinite(e)});if(f!==undefined)last=f;
+    for(var i=0;i<ele.length;i++){if(isFinite(ele[i]))last=ele[i];else ele[i]=last}
+    var sm=smooth(ele,cum,25),asc=0;for(i=1;i<sm.length;i++)if(sm[i]>sm[i-1])asc+=sm[i]-sm[i-1];
+    return {name:name,lat:lat,lon:lon,ele:sm,cum:cum,total:cum[cum.length-1],asc:asc}}
+  function at(r,d){var c=r.cum,lo=0,hi=c.length-1;
+    if(d<=0)return pt(r,0,0);if(d>=r.total)return pt(r,hi-1,1);
+    while(hi-lo>1){var m=(lo+hi)>>1;if(c[m]<=d)lo=m;else hi=m}
+    return pt(r,lo,(d-c[lo])/((c[lo+1]-c[lo])||1))}
+  function pt(r,i,t){return{lat:r.lat[i]+(r.lat[i+1]-r.lat[i])*t,lon:r.lon[i]+(r.lon[i+1]-r.lon[i])*t,ele:r.ele[i]+(r.ele[i+1]-r.ele[i])*t}}
+  function grade(r,d){var h=40,a=d-h,b=d+h;if(r.total<2*h)return 0;
+    if(a<0){a=0;b=2*h}if(b>r.total){b=r.total;a=b-2*h}
+    var g=(at(r,b).ele-at(r,a).ele)/(b-a);return Math.max(-0.25,Math.min(0.25,g))}
+  /* advance physics by dt seconds. state {v,d,odo}; p {P,grade,m,cda,crr} */
+  function step(s,p,dt){var th=Math.atan(p.grade),n=Math.max(1,Math.ceil(dt/0.05)),h=dt/n;
+    for(var k=0;k<n;k++){var v=s.v;
+      var F=p.P*0.976/Math.max(v,1)-p.m*9.81*(Math.sin(th)+p.crr*Math.cos(th))-0.5*1.2*p.cda*v*v;
+      s.v=Math.max(0,v+F/(p.m*1.03)*h);s.d+=s.v*h;s.odo+=s.v*h}
+    return s}
+  /* FIT encoding. samples: [ts(unix s), lat, lon, ele, odo(m), v(m/s), power, hr|null, cad|null] */
+  var TBL=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
+  function crc16(bytes,from,to){var c=0;for(var i=from;i<to;i++){var b=bytes[i],t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[b&15];t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[(b>>4)&15]}return c}
+  function buildFIT(sm,opt){
+    opt=opt||{};
+    if(!sm.length)throw new Error('ไม่มีข้อมูลการปั่น');
+    var B=[],defs={};
+    function w(v,n){v=Math.round(v)>>>0;for(var i=0;i<n;i++)B.push((v>>>(8*i))&255)}
+    function def(l,g,f){defs[l]=f;B.push(0x40|l,0,0,g&255,(g>>8)&255,f.length);f.forEach(function(x){B.push(x[0],x[1],x[2])})}
+    function dat(l,vals){B.push(l);defs[l].forEach(function(f,i){w(vals[i],f[1])})}
+    var E=0,U8=2,U16=0x84,S32=0x85,U32=0x86,U32Z=0x8C;
+    function ft(u){return Math.floor(u)-FIT_EPOCH}
+    var first=sm[0][0],last=sm[sm.length-1][0],tz=opt.tzOffsetSec||0;
+    var sumP=0,maxP=0,hrS=0,hrN=0,maxHr=0,cdS=0,cdN=0,maxV=0,asc=0;
+    sm.forEach(function(s,i){sumP+=s[6];if(s[6]>maxP)maxP=s[6];if(s[7]){hrS+=s[7];hrN++;if(s[7]>maxHr)maxHr=s[7]}if(s[8]){cdS+=s[8];cdN++}if(s[5]>maxV)maxV=s[5];if(i&&s[3]>sm[i-1][3])asc+=s[3]-sm[i-1][3]});
+    var n=sm.length,dist=sm[n-1][4],timer=n*1000,elapsed=(last-first+1)*1000;
+    def(0,0,[[0,1,E],[1,2,U16],[2,2,U16],[3,4,U32Z],[4,4,U32]]);
+    dat(0,[4,255,1,(opt.serial||20261209)>>>0,ft(first)]);
+    def(1,21,[[253,4,U32],[0,1,E],[1,1,E]]);
+    dat(1,[ft(first),0,0]);
+    def(2,20,[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]]);
+    var SC=2147483648/180;
+    sm.forEach(function(s){
+      dat(2,[ft(s[0]),s[1]*SC,s[2]*SC,Math.max(0,Math.min(65534,(s[3]+500)*5)),s[4]*100,Math.min(65534,s[5]*1000),Math.max(0,Math.min(65534,s[6])),s[7]?Math.min(254,s[7]):255,s[8]!=null?Math.min(254,s[8]):255])});
+    dat(1,[ft(last),0,4]);
+    def(3,19,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[0,1,E],[1,1,E]]);
+    dat(3,[0,ft(last),ft(first),elapsed,timer,dist*100,9,1]);
+    def(4,18,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[5,1,E],[6,1,E],[0,1,E],[1,1,E],[25,2,U16],[26,2,U16],[20,2,U16],[21,2,U16],[16,1,U8],[17,1,U8],[18,1,U8],[22,2,U16],[14,2,U16],[15,2,U16]]);
+    dat(4,[0,ft(last),ft(first),elapsed,timer,dist*100,2,58,8,1,0,1,sumP/n,maxP,hrN?hrS/hrN:255,hrN?maxHr:255,cdN?cdS/cdN:255,Math.min(65534,asc),Math.min(65534,dist/(timer/1000)*1000),Math.min(65534,maxV*1000)]);
+    def(5,34,[[253,4,U32],[0,4,U32],[1,2,U16],[2,1,E],[3,1,E],[4,1,E],[5,4,U32]]);
+    dat(5,[ft(last),timer,1,0,26,1,ft(last)+tz]);
+    var out=new Uint8Array(14+B.length+2),dv=new DataView(out.buffer);
+    out[0]=14;out[1]=0x10;dv.setUint16(2,2132,true);dv.setUint32(4,B.length,true);out[8]=46;out[9]=70;out[10]=73;out[11]=84;
+    dv.setUint16(12,crc16(out,0,12),true);
+    out.set(B,14);
+    dv.setUint16(14+B.length,crc16(out,0,14+B.length),true);
+    return out}
+  /* BLE parsers (DataView in, object out) */
+  function parseIBD(dv){var f=dv.getUint16(0,true),o=2,r={};
+    if(!(f&1)){r.speed=dv.getUint16(o,true)/100;o+=2}
+    if(f&2)o+=2;
+    if(f&4){r.cad=dv.getUint16(o,true)/2;o+=2}
+    if(f&8)o+=2;if(f&16)o+=3;if(f&32)o+=2;
+    if(f&64){r.power=dv.getInt16(o,true);o+=2}
+    if(f&128)o+=2;if(f&256)o+=5;
+    if(f&512&&o<dv.byteLength){r.hr=dv.getUint8(o);o+=1}
+    return r}
+  function parseCPM(dv){var f=dv.getUint16(0,true),r={power:dv.getInt16(2,true)},o=4;
+    if(f&1)o+=1;if(f&4)o+=2;if(f&16)o+=6;
+    if(f&32&&o+4<=dv.byteLength){r.crank=dv.getUint16(o,true);r.crankT=dv.getUint16(o+2,true)}
+    return r}
+  function parseHR(dv){var f=dv.getUint8(0);return f&1?dv.getUint16(1,true):dv.getUint8(1)}
+  return {hav:hav,buildRoute:buildRoute,at:at,grade:grade,step:step,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,parseHR:parseHR}
+})();
+if(typeof module!=='undefined')module.exports=VR;
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+const S={FTMS:U(0x1826),IBD:U(0x2ad2),FCP:U(0x2ad9),CPS:U(0x1818),CPM:U(0x2a63),HRS:U(0x180d),HRM:U(0x2a37)};
+function load(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v?Object.assign({},d,v):d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function del(k){try{localStorage.removeItem(k)}catch(e){}}
+
+const cfg=load('vr_cfg',{rider:70,bike:9,ftp:193,cda:0.32,crr:0.004,diff:50,sim:true,loop:false});
+const st={route:null,phys:{v:0,d:0,odo:0},running:false,samples:[],power:0,pT:0,cad:null,cT:0,hr:null,hT:0,hrStrap:false,
+  pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,tDev:null,hDev:null,ctl:null,startWall:0};
+
+/* ---------- settings ---------- */
+['rider','bike','ftp','cda','crr','diff'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;save('vr_cfg',cfg);lastSentT=0}else el.value=cfg[k]})});
+['sim','loop'].forEach(k=>{const el=$(k);el.checked=cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;save('vr_cfg',cfg);lastSentT=0;pills()})});
+
+let msgT=0;
+function say(t){$('msg').textContent=t;msgT=Date.now()}
+function pill(id,txt,cls){const p=$('p-'+id);p.className='pill '+(cls||'');p.querySelector('span').textContent=txt}
+function pills(){pill('s',st.ctl?(cfg.sim?'Sim '+cfg.diff+'%':'Sim ปิด'):'Sim',st.ctl&&cfg.sim?'on':'')}
+
+/* ---------- route ---------- */
+function parseGPX(txt,fname){
+  const x=new DOMParser().parseFromString(txt,'application/xml');
+  let nodes=[...x.getElementsByTagName('trkpt')];if(!nodes.length)nodes=[...x.getElementsByTagName('rtept')];
+  const pts=nodes.map(p=>{const e=p.getElementsByTagName('ele')[0];return{lat:parseFloat(p.getAttribute('lat')),lon:parseFloat(p.getAttribute('lon')),ele:e?parseFloat(e.textContent):NaN}});
+  const nm=x.getElementsByTagName('name')[0];
+  return VR.buildRoute(pts,(nm&&nm.textContent.trim())||fname.replace(/\.gpx$/i,''))}
+function setRoute(r){
+  st.route=r;st.phys.d=0;
+  $('rname').textContent=r.name+' · '+(r.total/1000).toFixed(1)+' km · ไต่ '+Math.round(r.asc)+' m';
+  mapCache=null;readyCheck();drawAll()}
+$('gpx').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(st.samples.length){say('ปั่นค้างอยู่ จบหรือทิ้งการปั่นก่อนเปลี่ยนเส้นทาง');e.target.value='';return}
+  try{const txt=await f.text();setRoute(parseGPX(txt,f.name));if(txt.length<2e6)save('vr_gpx',{t:txt,n:f.name});say('โหลดเส้นทางแล้ว')}
+  catch(err){say('อ่านไฟล์ไม่ได้: '+err.message)}
+  e.target.value=''});
+
+/* ---------- bluetooth ---------- */
+let q=Promise.resolve(),lastSent=null,lastSentT=0;
+function cmd(bytes){q=q.then(()=>{const c=st.ctl;if(!c)return;const a=new Uint8Array(bytes);return c.writeValueWithResponse?c.writeValueWithResponse(a):c.writeValue(a)}).catch(e=>say('ส่งคำสั่งไปเทรนเนอร์ไม่สำเร็จ: '+e.message));return q}
+function sim(){
+  if(!st.ctl||!cfg.sim||!st.route)return;
+  const now=Date.now();if(now-lastSentT<2000)return;
+  const g=Math.round(st.g*100*cfg.diff/100*100);
+  if(lastSent!==null&&Math.abs(g-lastSent)<10&&now-lastSentT<15000)return;
+  lastSent=g;lastSentT=now;
+  const cw=Math.min(255,Math.round(0.5*1.2*cfg.cda*100)),cr=Math.min(255,Math.round(cfg.crr*10000));
+  cmd([0x11,0,0,g&255,(g>>8)&255,cr,cw])}
+function onIBD(e){const r=VR.parseIBD(e.target.value),t=Date.now();
+  if(r.power!=null){st.power=Math.max(0,r.power);st.pT=t}
+  if(r.cad!=null){st.cad=r.cad;st.cT=t}
+  if(r.hr&&!st.hrStrap){st.hr=r.hr;st.hT=t}}
+function onCPM(e){const r=VR.parseCPM(e.target.value),t=Date.now();
+  st.power=Math.max(0,r.power);st.pT=t;
+  if(r.crank!=null){const p=st.crankPrev;
+    if(p){const dr=(r.crank-p.c+65536)%65536,dt=((r.crankT-p.t+65536)%65536)/1024;
+      if(dr>0&&dt>0){st.cad=Math.min(200,dr/dt*60);st.cT=t;st.crankPrev={c:r.crank,t:r.crankT}}}
+    else st.crankPrev={c:r.crank,t:r.crankT}}}
+function onHR(e){st.hr=VR.parseHR(e.target.value);st.hT=Date.now()}
+function onCtl(){}
+
+async function setupTrainer(dev){
+  pill('t','กำลังเชื่อมต่อ…','wait');
+  const gatt=await dev.gatt.connect();let mode='';
+  try{const s=await gatt.getPrimaryService(S.FTMS);const c=await s.getCharacteristic(S.IBD);
+    c.addEventListener('characteristicvaluechanged',onIBD);await c.startNotifications();mode='FTMS';
+    try{const cp=await s.getCharacteristic(S.FCP);cp.addEventListener('characteristicvaluechanged',onCtl);await cp.startNotifications();
+      st.ctl=cp;await cmd([0x00]);await cmd([0x07]);lastSent=null;lastSentT=0}catch(e){st.ctl=null}
+  }catch(e){}
+  if(!mode){const s=await gatt.getPrimaryService(S.CPS);const c=await s.getCharacteristic(S.CPM);
+    c.addEventListener('characteristicvaluechanged',onCPM);await c.startNotifications();mode='Power'}
+  pill('t',(dev.name||'เทรนเนอร์')+' · '+mode,'on');pills()}
+async function setupHR(dev){
+  pill('h','กำลังเชื่อมต่อ…','wait');
+  const gatt=await dev.gatt.connect();const s=await gatt.getPrimaryService(S.HRS);const c=await s.getCharacteristic(S.HRM);
+  c.addEventListener('characteristicvaluechanged',onHR);await c.startNotifications();st.hrStrap=true;
+  pill('h',dev.name||'HR','on')}
+async function reconnect(kind){
+  const dev=kind==='t'?st.tDev:st.hDev;if(!dev)return;
+  if(kind==='t'){st.ctl=null;pills()}else st.hrStrap=false;
+  for(let i=1;i<=5;i++){
+    pill(kind,'หลุด กำลังต่อใหม่ ('+i+')','wait');
+    await new Promise(r=>setTimeout(r,2000));
+    try{await (kind==='t'?setupTrainer(dev):setupHR(dev));say('ต่อ'+(kind==='t'?'เทรนเนอร์':'HR')+'กลับมาแล้ว');return}catch(e){}}
+  pill(kind,kind==='t'?'เทรนเนอร์หลุด':'HR หลุด','');say('การเชื่อมต่อหลุด กดเชื่อมต่อใหม่ในหน้าตั้งค่า')}
+function noBT(){if(navigator.bluetooth)return false;say('เบราว์เซอร์นี้ไม่รองรับ Bluetooth บน iPad ให้เปิดหน้านี้ใน Bluefy');return true}
+$('cT').addEventListener('click',async()=>{
+  if(noBT())return;
+  try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S.FTMS]},{services:[S.CPS]}],optionalServices:[S.FTMS,S.CPS,S.HRS]});
+    st.tDev=dev;dev.addEventListener('gattserverdisconnected',()=>reconnect('t'));
+    await setupTrainer(dev);stopDemo();readyCheck();say('เชื่อมต่อเทรนเนอร์แล้ว')}
+  catch(e){if(e.name!=='NotFoundError'){pill('t','เทรนเนอร์','');say('เชื่อมต่อไม่ได้: '+e.message+' (ปิดแอปอื่นที่ต่อเทรนเนอร์อยู่ก่อน)')}}});
+$('cH').addEventListener('click',async()=>{
+  if(noBT())return;
+  try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S.HRS]}]});
+    st.hDev=dev;dev.addEventListener('gattserverdisconnected',()=>reconnect('h'));await setupHR(dev);say('เชื่อมต่อ HR แล้ว')}
+  catch(e){if(e.name!=='NotFoundError'){pill('h','HR','');say('เชื่อมต่อ HR ไม่ได้: '+e.message)}}});
+function stopDemo(){st.demo=false;$('demo').classList.remove('show');$('cD').textContent='โหมดทดลอง (ไม่มีเทรนเนอร์)'}
+$('cD').addEventListener('click',()=>{
+  if(st.demo){stopDemo();return}
+  st.demo=true;$('demo').classList.add('show');$('cD').textContent='ปิดโหมดทดลอง';readyCheck();say('โหมดทดลอง: เลื่อนแถบเพื่อกำหนดวัตต์')});
+$('dw').addEventListener('input',()=>{$('dwv').textContent=$('dw').value+' W'});
+
+/* ---------- ride control ---------- */
+let wake=null;
+async function lockScreen(){try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.running)lockScreen()});
+function readyCheck(){$('go').disabled=!st.route}
+function start(){
+  if(!st.route)return;
+  if(!st.tDev&&!st.demo){say('ยังไม่ได้เชื่อมต่อเทรนเนอร์ หรือเปิดโหมดทดลอง');return}
+  st.running=true;if(!st.startWall)st.startWall=Date.now();
+  $('go').textContent='หยุดพัก';$('fin').disabled=false;$('setup').open=false;lockScreen();say('กำลังปั่น')}
+function pause(t){st.running=false;$('go').textContent='ปั่นต่อ';say(t||'หยุดพัก');backup();try{wake&&wake.release()}catch(e){}wake=null}
+$('go').addEventListener('click',()=>st.running?pause():start());
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();$('go').click()}});
+
+/* ---------- loop ---------- */
+function tick(){
+  const now=performance.now();let dt=(now-st.lastTick)/1000;st.lastTick=now;if(dt>1)dt=1;
+  const wall=Date.now();
+  if(st.demo){st.power=+$('dw').value;st.pT=wall;st.cad=st.power>0?88:0;st.cT=wall}
+  if(wall-st.pT>3000)st.power=0;
+  if(wall-st.cT>3000)st.cad=st.tDev||st.demo?0:null;
+  if(wall-st.hT>5000)st.hr=null;
+  st.pw.push(st.power);if(st.pw.length>30)st.pw.shift();
+  if(st.route){
+    st.g=VR.grade(st.route,st.phys.d);
+    if(st.running){
+      VR.step(st.phys,{P:st.power,grade:st.g,m:cfg.rider+cfg.bike,cda:cfg.cda,crr:cfg.crr},dt);
+      const r=st.route;
+      if(st.phys.d>=r.total){
+        if(cfg.loop)st.phys.d-=r.total;
+        else{st.phys.d=r.total;st.phys.v=0;record(wall);pause('ถึงปลายทางแล้ว กด "จบ" เพื่อบันทึกไฟล์');return}}
+      record(wall)}
+    sim()}}
+function record(wall){
+  const sec=Math.floor(wall/1000);if(sec<=st.lastSec)return;st.lastSec=sec;
+  const p=VR.at(st.route,st.phys.d);
+  st.samples.push([sec,+p.lat.toFixed(7),+p.lon.toFixed(7),+p.ele.toFixed(1),+st.phys.odo.toFixed(2),+st.phys.v.toFixed(3),Math.round(st.power),st.hr?Math.round(st.hr):null,st.cad!=null?Math.round(st.cad):null]);
+  if(st.samples.length%15===0)backup()}
+setInterval(tick,100);
+
+/* ---------- backup ---------- */
+function backup(){if(!st.samples.length)return;
+  if(!save('vr_bak',{n:st.route?st.route.name:'Virtual Ride',s:st.samples,d:st.phys.d,odo:st.phys.odo}))say('เก็บสำรองในเครื่องไม่ได้ (พื้นที่เต็ม) ระวังอย่าปิดหน้านี้')}
+const bk=load('vr_bak',null);
+if(bk&&bk.s&&bk.s.length>30){
+  $('baktxt').textContent='พบการปั่นที่ยังไม่บันทึก: '+bk.n+' · '+Math.round(bk.s.length/60)+' นาที · '+(bk.s[bk.s.length-1][4]/1000).toFixed(1)+' km';
+  $('bak').classList.add('show')}
+$('bakSave').addEventListener('click',()=>{const b=load('vr_bak',null);if(b)download(b.s,b.n)});
+$('bakDrop').addEventListener('click',e=>{const b=e.currentTarget;if(b.dataset.c){del('vr_bak');$('bak').classList.remove('show')}else{b.dataset.c=1;b.textContent='แตะอีกครั้งเพื่อยืนยัน'}});
+
+/* ---------- finish & export ---------- */
+function fname(sm){const d=new Date(sm[0][0]*1000),z=n=>String(n).padStart(2,'0');return 'VirtualRide_'+d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'.fit'}
+function fitFile(sm){return new File([VR.buildFIT(sm,{tzOffsetSec:-new Date().getTimezoneOffset()*60})],fname(sm),{type:'application/octet-stream'})}
+function download(sm,name){
+  try{const f=fitFile(sm),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+    $('svmsg').textContent='บันทึก '+f.name+' แล้ว ถ้าไฟล์ไม่ขึ้น ลองปุ่ม "แชร์ไฟล์" แล้วเลือกบันทึกไปที่แอปไฟล์';say('บันทึก '+f.name)}
+  catch(e){$('svmsg').textContent='บันทึกไม่ได้: '+e.message}}
+async function share(sm){
+  try{const f=fitFile(sm);
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:f.name});$('svmsg').textContent='ส่งไฟล์แล้ว'}
+    else $('svmsg').textContent='เบราว์เซอร์นี้แชร์ไฟล์ไม่ได้ ใช้ปุ่มบันทึกแทน'}
+  catch(e){if(e.name!=='AbortError')$('svmsg').textContent='แชร์ไม่ได้: '+e.message}}
+function hms(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
+function stats(sm){const n=sm.length;let p=0,h=0,hn=0;sm.forEach(s=>{p+=s[6];if(s[7]){h+=s[7];hn++}});
+  return{t:n,km:n?sm[n-1][4]/1000:0,ap:n?p/n:0,hr:hn?h/hn:0,spd:n?sm[n-1][4]/n*3.6:0}}
+$('fin').addEventListener('click',()=>{
+  if(st.running)pause();if(!st.samples.length){say('ยังไม่มีข้อมูล');return}
+  const s=stats(st.samples);
+  const cells=[['เวลา',hms(s.t)],['ระยะ',s.km.toFixed(2)+' km'],['กำลังเฉลี่ย',Math.round(s.ap)+' W'],['ความเร็วเฉลี่ย',s.spd.toFixed(1)+' km/h'],['HR เฉลี่ย',s.hr?Math.round(s.hr)+' bpm':'--'],['IF',(s.ap/cfg.ftp).toFixed(2)]];
+  $('sum').innerHTML=cells.map(c=>'<div><b>'+c[0]+'</b><span class="num">'+c[1]+'</span></div>').join('');
+  $('modal').classList.add('show')});
+$('sv').addEventListener('click',()=>download(st.samples));
+$('sh').addEventListener('click',()=>share(st.samples));
+$('resume').addEventListener('click',()=>{$('modal').classList.remove('show')});
+$('drop').addEventListener('click',e=>{const b=e.currentTarget;
+  if(!b.dataset.c){b.dataset.c=1;b.textContent='แตะอีกครั้ง ข้อมูลที่ยังไม่บันทึกจะหาย';setTimeout(()=>{delete b.dataset.c;b.textContent='ทิ้งและเริ่มใหม่'},4000);return}
+  delete b.dataset.c;b.textContent='ทิ้งและเริ่มใหม่';
+  st.samples=[];st.phys={v:0,d:0,odo:0};st.startWall=0;st.lastSec=0;del('vr_bak');$('bak').classList.remove('show');
+  $('modal').classList.remove('show');$('go').textContent='เริ่มปั่น';$('fin').disabled=true;say('พร้อมเริ่มใหม่');drawAll()});
+
+/* ---------- drawing ---------- */
+function fit(cv){const r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1,W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}return{x:cv.getContext('2d'),W,H,k}}
+function drawProf(){
+  const {x,W,H,k}=fit($('cv-prof'));x.clearRect(0,0,W,H);const r=st.route;if(!r)return;
+  const pad=30*k,top=34*k,bot=22*k,N=Math.min(600,Math.round(W/(2*k)));let lo=1e9,hi=-1e9;const e=[];
+  for(let i=0;i<=N;i++){const v=VR.at(r,r.total*i/N).ele;e.push(v);if(v<lo)lo=v;if(v>hi)hi=v}
+  const span=Math.max(20,hi-lo),X=i=>pad+(W-2*pad)*i/N,Y=v=>H-bot-(H-top-bot)*(v-lo)/span;
+  const cur=Math.min(N,Math.round(N*st.phys.d/r.total));
+  const area=(a,b,col)=>{x.beginPath();x.moveTo(X(a),H-bot);for(let i=a;i<=b;i++)x.lineTo(X(i),Y(e[i]));x.lineTo(X(b),H-bot);x.closePath();x.fillStyle=col;x.fill()};
+  area(0,N,'rgba(124,200,255,.22)');if(cur>0)area(0,cur,'rgba(255,107,74,.55)');
+  x.beginPath();e.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.strokeStyle='#7cc8ff';x.lineWidth=2*k;x.stroke();
+  x.fillStyle='#ff6b4a';x.beginPath();x.arc(X(N*st.phys.d/r.total),Y(VR.at(r,st.phys.d).ele),6*k,0,7);x.fill();
+  x.fillStyle='#8fb0c2';x.font=(13*k)+'px Sarabun,sans-serif';x.textAlign='right';
+  x.fillText('สูงสุด '+Math.round(hi)+' m · ต่ำสุด '+Math.round(lo)+' m',W-8*k,20*k);
+  x.fillText((r.total/1000).toFixed(1)+' km',W-pad,H-5*k);x.textAlign='left';x.fillText('0',pad,H-5*k)}
+let mapCache=null;
+function drawMap(){
+  const {x,W,H,k}=fit($('cv-map'));x.clearRect(0,0,W,H);const r=st.route;if(!r)return;
+  if(!mapCache||mapCache.W!==W||mapCache.H!==H){
+    const c=Math.cos(r.lat[0]*Math.PI/180),n=r.lat.length,stp=Math.max(1,Math.floor(n/1500));
+    let a=1e9,b=-1e9,cc=1e9,dd=-1e9;for(let i=0;i<n;i++){const px=r.lon[i]*c,py=r.lat[i];if(px<a)a=px;if(px>b)b=px;if(py<cc)cc=py;if(py>dd)dd=py}
+    const pad=18*k,top=30*k,s=Math.min((W-2*pad)/((b-a)||1e-6),(H-top-pad)/((dd-cc)||1e-6)),ox=(W-(b-a)*s)/2,oy=top+(H-top-pad-(dd-cc)*s)/2;
+    const P=(la,lo)=>[ox+(lo*c-a)*s,oy+(dd-la)*s];const pts=[];
+    for(let i=0;i<n;i+=stp)pts.push([P(r.lat[i],r.lon[i]),r.cum[i]]);pts.push([P(r.lat[n-1],r.lon[n-1]),r.total]);
+    mapCache={W,H,P,pts}}
+  const {P,pts}=mapCache;
+  x.lineJoin='round';x.lineCap='round';
+  x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0][0],p[0][1]):x.moveTo(p[0][0],p[0][1]));x.strokeStyle='rgba(124,200,255,.55)';x.lineWidth=3*k;x.stroke();
+  x.beginPath();let on=false;for(const p of pts){if(p[1]>st.phys.d)break;on?x.lineTo(p[0][0],p[0][1]):x.moveTo(p[0][0],p[0][1]);on=true}
+  const cp=VR.at(r,st.phys.d),q2=P(cp.lat,cp.lon);if(on){x.lineTo(q2[0],q2[1]);x.strokeStyle='#ff6b4a';x.lineWidth=4*k;x.stroke()}
+  x.fillStyle='#5fd39a';x.beginPath();x.arc(pts[0][0][0],pts[0][0][1],4*k,0,7);x.fill();
+  x.fillStyle='#ff6b4a';x.strokeStyle='#fff';x.lineWidth=2*k;x.beginPath();x.arc(q2[0],q2[1],7*k,0,7);x.fill();x.stroke()}
+function drawAll(){drawProf();drawMap()}
+const ro=new ResizeObserver(()=>{mapCache=null;drawAll()});ro.observe($('cv-prof'));ro.observe($('cv-map'));
+
+function render(){
+  const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
+  $('m-pw').textContent=Math.round(p3);$('m-pwi').textContent=Math.round(st.power);$('m-ftp').textContent=Math.round(p3/cfg.ftp*100);
+  $('m-spd').textContent=(st.phys.v*3.6).toFixed(1);
+  $('m-dist').textContent=(st.phys.odo/1000).toFixed(2);
+  const s=st.samples,n=s.length;
+  $('m-time').textContent=hms(n);
+  let sp=0;for(let i=0;i<n;i++)sp+=s[i][6];$('m-avg').textContent='เฉลี่ย '+(n?Math.round(sp/n):0)+' W';
+  $('m-hr').textContent=st.hr?Math.round(st.hr):'--';
+  $('m-cad').textContent=st.cad!=null?Math.round(st.cad):'--';
+  let asc=0;for(let i=1;i<n;i++)if(s[i][3]>s[i-1][3])asc+=s[i][3]-s[i-1][3];$('m-asc').textContent=Math.round(asc);
+  if(st.route){const e=VR.at(st.route,st.phys.d).ele;
+    $('m-grade').textContent=(st.g*100).toFixed(1)+'%';$('m-ele').textContent=Math.round(e)+' m';
+    $('m-left').textContent=((st.route.total-st.phys.d)/1000).toFixed(2);$('m-dtot').textContent='km (เส้นทาง '+(st.route.total/1000).toFixed(1)+')';drawAll()}}
+setInterval(render,500);
+
+/* restore last route */
+const g0=load('vr_gpx',null);
+if(g0&&g0.t){try{setRoute(parseGPX(g0.t,g0.n||'route.gpx'));say('โหลดเส้นทางล่าสุดแล้ว เชื่อมต่อเทรนเนอร์เพื่อเริ่ม')}catch(e){}}
+pills();readyCheck();render();
+}
+</script>
+</body>
+</html>
