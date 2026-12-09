@@ -1,17 +1,25 @@
 # Virtual Ride
 
-Single-file web app for indoor riding on a virtual route, recorded as a Strava **Virtual Ride** with a map.
+Indoor riding web app: GPX route on a real map, smart trainer over Web Bluetooth, recorded as a Strava **Virtual Ride** (FIT, sub-sport virtual_activity).
+Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has no Web Bluetooth).
 
-- Load a GPX route, connect a smart trainer over Bluetooth (FTMS, or Cycling Power as fallback) and an optional HR strap.
-- Speed comes from a physics model (power, rider + bike weight, grade, CdA, Crr); position moves along the route each second.
-- Sim mode sends the route grade to FTMS trainers (scaled by the "difficulty" %).
-- Finish saves a FIT file (sport cycling, sub-sport virtual_activity) with GPS points, power, HR and cadence. Upload it on strava.com → + → Upload activity.
+## Files
+- `index.html` — layout and styles (instrument-panel UI)
+- `core.js` — pure functions: route/physics, NP/TSS/IF, zones, DFA α1, FIT encoder, BLE parsers, intervals.icu workout parser (node-testable)
+- `app.js` — controller: Bluetooth, ride loop, workouts, uploads, history, diagnostics
 
-## Use on iPad
-Web Bluetooth needs HTTPS and a browser that supports it. Open the GitHub Pages URL in **Bluefy** (Safari does not support Web Bluetooth). Keep the screen on while riding; leaving the app can drop the Bluetooth link.
+## Features
+- **Trainer:** FTMS (ERG + Sim with grade, Crr, wind) or Cycling Power fallback; auto-reconnect; built-in trainer test (ERG 150 W / Sim 5%)
+- **HR strap:** HR + RR intervals → live DFA α1 (2-min window); RR written to FIT (HRV messages)
+- **Speed model:** m·1.03·dv/dt = 0.976·P/v − m·g·(sinθ + Crr·cosθ) − ½·ρ·CdA·v²
+- **Routes:** GPX upload, Strava Routes import, on-device library, or ride with no route (no GPS in file); 1 km grade-ahead strip
+- **Workouts:** intervals.icu planned rides (ERG, ±5%, skip), auto-lap per step, 3-2-1 beeps, HR-cap alert parsed from the plan
+- **Recording:** auto-pause, manual laps (button / L key), crash backup + restore, every finished ride kept on device (IndexedDB)
+- **Summary:** NP, IF, TSS, best 5 s/1/5/20 min, power + HR zones, α1-vs-HR fit with HR at α1 = 0.75, lap table
+- **Upload:** Strava (OAuth, then set to VirtualRide) and intervals.icu (API key), with retry from history
 
-## Auto-upload (Strava / intervals.icu)
-Keys are entered in the app's settings and stored only in that browser (localStorage), never in this repo.
-- **Strava:** create an API app at strava.com/settings/api with Authorization Callback Domain `ninjaa009.github.io`, paste Client ID + Secret, tap "เชื่อมต่อ Strava" once.
-- **intervals.icu:** paste Athlete ID and API key from intervals.icu Settings → Developer Settings.
+## Setup for uploads
+Keys are stored only in that browser (localStorage), never in this repo.
+- **Strava:** strava.com/settings/api → Authorization Callback Domain `ninjaa009.github.io`; paste Client ID + Secret; tap "เชื่อมต่อ Strava" (scope read, read_all, activity:write).
+- **intervals.icu:** Athlete ID + API key from Settings → Developer Settings. "ดึง FTP · LTHR · น้ำหนัก" syncs ride settings.
 If intervals.icu already syncs from Strava, upload to Strava only to avoid duplicates.
