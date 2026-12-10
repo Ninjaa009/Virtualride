@@ -26,6 +26,30 @@ function say(t,ms_){log(t);const el=$('toast');el.textContent=t;el.classList.add
 const cfg=load('vr_cfg',{rider:70,bike:9,ftp:193,lthr:147,cda:0.32,crr:0.004,diff:50,hrcap:0,sim:true,loop:false,autop:true,autolap:true,sound:true,mapst:'dark'});
 const up=load('vr_up',{auto:true,toS:true,toI:false,sid:'',ssec:'',iid:'',ikey:'',tok:null});
 const saveCfg=()=>save('vr_cfg',cfg),saveUp=()=>save('vr_up',up);
+/* canvas palette per theme; e-ink separates channels by line style (w = width, d = dash) */
+const PAL={
+  dark:{bg:'#090c0f',grid:'#151c22',dim:'#4a5762',mute:'#7f8d98',ink:'#e7edf1',
+    pwr:{c:'#4cc9f0',w:1.4,d:[]},pwrFill:'rgba(76,201,240,.10)',tgt:{c:'rgba(255,194,75,.8)',w:1.4,d:[]},hr:{c:'#ff4d6a',w:1.8,d:[]},a1:{c:'#34e3a0',w:2.2,d:[]},
+    ref:'rgba(52,227,160,.45)',refTxt:'#34e3a0',ftp:'rgba(76,201,240,.35)',ftpTxt:'#4cc9f0',
+    pz:['#4a5762','#4cc9f0','#34e3a0','#ffc24b','#ff8a4a','#ff4d6a','#b392ff'],hz:['#4a5762','#4cc9f0','#34e3a0','#ffc24b','#ff4d6a'],
+    wz:['#4a5762','#4cc9f0','#34e3a0','#ffc24b','#ff8a4a','#ff4d6a'],woFree:'rgba(127,141,152,.25)',woDone:'rgba(9,12,15,.62)',woCur:'#e7edf1',woFtp:'#1d262d',
+    pt:'rgba(52,227,160,.55)',fit:'#e7edf1',thr:'#ffc24b',
+    route:{color:'#7f8d98',weight:4,opacity:.8},done:{color:'#4cc9f0',weight:5,opacity:1},start:{color:'#090c0f',fillColor:'#34e3a0'},dot:{color:'#e7edf1',fillColor:'#4cc9f0'},
+    fbRoute:'#4a5762',fbDot:'#4cc9f0',ahead:['#2b6f8a','#2a333b','#8a7a3a','#c9772f','#ff4d6a']},
+  eink:{bg:'#ffffff',grid:'#cfcfcf',dim:'#444',mute:'#222',ink:'#000',
+    pwr:{c:'#000',w:2.4,d:[]},pwrFill:'#ececec',tgt:{c:'#8a8a8a',w:4,d:[]},hr:{c:'#000',w:2,d:[2,3]},a1:{c:'#000',w:2.4,d:[9,3,2,3]},
+    ref:'#9a9a9a',refTxt:'#000',ftp:'#9a9a9a',ftpTxt:'#000',
+    pz:['#d9d9d9','#bfbfbf','#a6a6a6','#8c8c8c','#666666','#404040','#1a1a1a'],hz:['#d9d9d9','#b3b3b3','#8c8c8c','#595959','#1a1a1a'],
+    wz:['#d9d9d9','#bfbfbf','#999999','#737373','#4d4d4d','#1a1a1a'],woFree:'#f0f0f0',woDone:'rgba(255,255,255,.72)',woCur:'#000',woFtp:'#000',
+    pt:'#000',fit:'#000',thr:'#000',
+    route:{color:'#000',weight:4,opacity:.35},done:{color:'#000',weight:6,opacity:1},start:{color:'#000',fillColor:'#fff'},dot:{color:'#fff',fillColor:'#000'},
+    fbRoute:'#999',fbDot:'#000',ahead:['#f2f2f2','#d0d0d0','#9e9e9e','#555','#000']}};
+let C=PAL[cfg.theme]||PAL.dark;
+const eink=()=>cfg.theme==='eink';
+function stroke(x,s,k){x.strokeStyle=s.c;x.lineWidth=s.w*k;x.setLineDash(s.d.map(v=>v*k))}
+function applyTheme(){C=PAL[cfg.theme]||PAL.dark;document.documentElement.dataset.theme=eink()?'eink':'';
+  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=C.bg;
+  if(typeof setTiles==='function'){setTiles();if(st.route&&map)mapRoute(st.route)}mapCache=null;drawWo();drawAll()}
 
 /* ---------- state ---------- */
 const st={route:null,noRoute:false,phys:{v:0,d:0,odo:0},running:false,auto:false,zeroSince:null,samples:[],laps:[0],lapTrig:[],
@@ -50,6 +74,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 /* ---------- settings ---------- */
 ['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo()}else el.value=cfg[k]})});
 ['sim','loop','autop','autolap','sound'].forEach(k=>{const el=$(k);el.checked=!!cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;saveCfg();lastSentT=0;chips()})});
+$('theme').value=cfg.theme||'dark';$('theme').addEventListener('change',()=>{cfg.theme=$('theme').value;saveCfg();applyTheme()});
 $('mapst').value=cfg.mapst;$('mapst').addEventListener('change',()=>{cfg.mapst=$('mapst').value;saveCfg();setTiles()});
 
 /* ---------- IndexedDB: rides + routes ---------- */
@@ -345,8 +370,8 @@ async function shareFile(f,msg){msg=msg||(t=>{$('svmsg').textContent=t});
   catch(e){if(e.name!=='AbortError')msg('แชร์ไม่ได้: '+e.message)}}
 
 /* ---------- finish & summary ---------- */
-const PZN=['Z1','Z2','Z3','Z4','Z5','Z6','Z7'],PZC=['#4a5762','#4cc9f0','#34e3a0','#ffc24b','#ff8a4a','#ff4d6a','#b392ff'];
-const HZN=['Z1','Z2','Z3','Z4','Z5'],HZC=['#4a5762','#4cc9f0','#34e3a0','#ffc24b','#ff4d6a'];
+const PZN=['Z1','Z2','Z3','Z4','Z5','Z6','Z7'];
+const HZN=['Z1','Z2','Z3','Z4','Z5'];
 function zoneRows(arr,names,cols,lims,ref,unit){const tot=arr.reduce((a,b)=>a+b,0)||1;
   return arr.map((v,i)=>{const lo=i?Math.round(lims[i-1]*ref):0,hi=i<lims.length?Math.round(lims[i]*ref):null;
     return '<div class="zr"><span>'+names[i]+'</span><i title="'+lo+(hi?'–'+hi:'+')+' '+unit+'"><b style="width:'+(v/tot*100).toFixed(1)+'%;background:'+cols[i]+'"></b></i><span>'+ms(v)+' · '+Math.round(v/tot*100)+'%</span></div>'}).join('')}
@@ -359,8 +384,8 @@ $('fin').addEventListener('click',()=>{
   const K=[['TIME',hms(s.t)],['ELAPSED',hms(s.elapsed)],['DIST',s.km.toFixed(2)+' km'],['AVG',Math.round(s.ap)+' W'],['NP',Math.round(s.np)+' W'],['IF',s.if.toFixed(2)],['TSS',Math.round(s.tss)],
     ['AVG HR',s.ahr?Math.round(s.ahr)+'':'—'],['MAX HR',s.maxhr||'—'],['HR @ α1 0.75',a1],['BEST 5 s',rw(s.best.s5)],['BEST 1 m',rw(s.best.m1)],['BEST 5 m',rw(s.best.m5)],['BEST 20 m',rw(s.best.m20)]];
   $('kpi').innerHTML=K.map(k=>'<div><span class="k">'+k[0]+'</span><span class="num">'+esc(k[1])+'</span></div>').join('');
-  $('zp').innerHTML=zoneRows(s.pz,PZN,PZC,VR.PZ,cfg.ftp,'W');
-  $('zh').innerHTML=s.ahr?zoneRows(s.hz,HZN,HZC,VR.HZ,cfg.lthr,'bpm'):'<p class="note">ไม่มีข้อมูล HR</p>';
+  $('zp').innerHTML=zoneRows(s.pz,PZN,C.pz,VR.PZ,cfg.ftp,'W');
+  $('zh').innerHTML=s.ahr?zoneRows(s.hz,HZN,C.hz,VR.HZ,cfg.lthr,'bpm'):'<p class="note">ไม่มีข้อมูล HR</p>';
   $('a1note').textContent=!s.a1?'ต้องมีข้อมูล α1 อย่างน้อย 60 วินาที (สายคาดอก + ไม่หยุดพัก)':s.a1.why==='range'?'ช่วง HR แคบเกินไป (ต้องต่างกัน ≥ 15 bpm) จึงหาจุด 0.75 ไม่ได้':s.a1.why==='slope'?'α1 ไม่ได้ลดลงเมื่อ HR สูงขึ้น · ข้อมูลยังสรุปไม่ได้':
     'เส้นตรงจาก '+s.a1.n+' จุด · R² '+s.a1.r2.toFixed(2)+(s.a1.inRange?' · α1 0.75 ≈ '+Math.round(s.a1.hr)+' bpm':' · จุด 0.75 อยู่นอกช่วง HR ที่ปั่น');
   const L=st.laps.length?st.laps:[0];
@@ -371,16 +396,16 @@ $('fin').addEventListener('click',()=>{
 function drawScatter(sm,fitL){
   const {x,W,H,k}=fit($('cv-scat'));x.clearRect(0,0,W,H);
   const pts=sm.filter(s=>s[7]&&s[10]!=null);x.font=(11*k)+'px "IBM Plex Mono",monospace';
-  if(pts.length<10){x.fillStyle='#7f8d98';x.textAlign='center';x.fillText('ไม่มีข้อมูล α1',W/2,H/2);return}
+  if(pts.length<10){x.fillStyle=C.mute;x.textAlign='center';x.fillText('ไม่มีข้อมูล α1',W/2,H/2);return}
   let lo=1e9,hi=0;pts.forEach(s=>{lo=Math.min(lo,s[7]);hi=Math.max(hi,s[7])});lo=Math.floor((lo-5)/10)*10;hi=Math.ceil((hi+5)/10)*10;
   const L=34*k,R=10*k,T=10*k,B=22*k,X=v=>L+(W-L-R)*(v-lo)/(hi-lo),Y=v=>T+(H-T-B)*(1-Math.min(1.6,Math.max(0,v))/1.6);
-  x.strokeStyle='#151c22';x.lineWidth=k;x.fillStyle='#4a5762';x.textAlign='right';
+  x.strokeStyle=C.grid;x.lineWidth=k;x.fillStyle=C.dim;x.textAlign='right';
   [0.25,0.5,0.75,1,1.25,1.5].forEach(v=>{x.beginPath();x.moveTo(L,Y(v));x.lineTo(W-R,Y(v));x.stroke();x.fillText(v.toFixed(2),L-4*k,Y(v)+4*k)});
   x.textAlign='center';for(let h=lo;h<=hi;h+=10){x.fillText(h,X(h),H-6*k)}
-  x.setLineDash([4*k,4*k]);x.strokeStyle='rgba(52,227,160,.6)';x.beginPath();x.moveTo(L,Y(0.75));x.lineTo(W-R,Y(0.75));x.stroke();x.setLineDash([]);
-  x.fillStyle='rgba(52,227,160,.55)';pts.forEach(s=>{x.beginPath();x.arc(X(s[7]),Y(s[10]),2*k,0,7);x.fill()});
-  if(fitL&&fitL.m!=null){x.strokeStyle='#e7edf1';x.lineWidth=1.5*k;x.beginPath();x.moveTo(X(lo),Y(fitL.m*lo+fitL.b));x.lineTo(X(hi),Y(fitL.m*hi+fitL.b));x.stroke();
-    if(fitL.inRange){x.fillStyle='#ffc24b';x.beginPath();x.arc(X(fitL.hr),Y(0.75),5*k,0,7);x.fill()}}}
+  x.setLineDash([4*k,4*k]);x.strokeStyle=C.ref;x.beginPath();x.moveTo(L,Y(0.75));x.lineTo(W-R,Y(0.75));x.stroke();x.setLineDash([]);
+  x.fillStyle=C.pt;pts.forEach(s=>{x.beginPath();x.arc(X(s[7]),Y(s[10]),2*k,0,7);x.fill()});
+  if(fitL&&fitL.m!=null){x.strokeStyle=C.fit;x.lineWidth=(eink()?2.5:1.5)*k;x.beginPath();x.moveTo(X(lo),Y(fitL.m*lo+fitL.b));x.lineTo(X(hi),Y(fitL.m*hi+fitL.b));x.stroke();
+    if(fitL.inRange){x.fillStyle=C.thr;x.beginPath();x.arc(X(fitL.hr),Y(0.75),5*k,0,7);x.fill();if(eink()){x.strokeStyle='#fff';x.lineWidth=2*k;x.stroke()}}}}
 $('sv').addEventListener('click',()=>{try{saveFile(fitFile(st.samples))}catch(e){$('svmsg').textContent=e.message}});
 $('sh').addEventListener('click',()=>shareFile(fitFile(st.samples)));
 $('resume').addEventListener('click',()=>{$('modal').classList.remove('show')});
@@ -531,18 +556,18 @@ $('wo-p').addEventListener('click',()=>{wo.int=Math.min(150,wo.int+5);$('wo-int'
 $('wo-skip').addEventListener('click',()=>{const c=woAt(wo.t);if(c)wo.t=c.start+c.seg.d+0.01});
 $('erg').addEventListener('change',e=>{wo.erg=e.target.checked;if(!wo.erg)release();chips()});
 function segMode(){$('seg').classList.toggle('wo',!!(wo.segs.length));drawWo()}
-function zcol(w){const r=w/cfg.ftp;return r<0.55?'#4a5762':r<0.75?'#4cc9f0':r<0.9?'#34e3a0':r<1.05?'#ffc24b':r<1.2?'#ff8a4a':'#ff4d6a'}
+function zcol(w){const r=w/cfg.ftp,z=C.wz;return r<0.55?z[0]:r<0.75?z[1]:r<0.9?z[2]:r<1.05?z[3]:r<1.2?z[4]:z[5]}
 function drawWo(){
   if(!wo.segs.length)return;
   const {x,W,H,k}=fit($('cv-wo'));x.clearRect(0,0,W,H);
   const mx=Math.max(cfg.ftp*1.3,...wo.segs.map(s=>Math.max(s.a||0,s.b||0)))*wo.int/100;let t=0;
-  x.strokeStyle='#1d262d';x.lineWidth=k;x.setLineDash([3*k,3*k]);const fy=H-H*cfg.ftp/mx;x.beginPath();x.moveTo(0,fy);x.lineTo(W,fy);x.stroke();x.setLineDash([]);
+  x.strokeStyle=C.woFtp;x.lineWidth=k;x.setLineDash([3*k,3*k]);const fy=H-H*cfg.ftp/mx;x.beginPath();x.moveTo(0,fy);x.lineTo(W,fy);x.stroke();x.setLineDash([]);
   for(const s of wo.segs){const x0=W*t/wo.total,x1=W*(t+s.d)/wo.total;
-    if(s.a==null){x.fillStyle='rgba(127,141,152,.25)';x.fillRect(x0,H*0.6,Math.max(1,x1-x0-k),H*0.4)}
+    if(s.a==null){x.fillStyle=C.woFree;x.fillRect(x0,H*0.6,Math.max(1,x1-x0-k),H*0.4)}
     else{const ya=H-H*(s.a*wo.int/100)/mx,yb=H-H*(s.b*wo.int/100)/mx;x.fillStyle=zcol((s.a+s.b)/2*wo.int/100);
       x.beginPath();x.moveTo(x0,H);x.lineTo(x0,ya);x.lineTo(Math.max(x0+k,x1-k),yb);x.lineTo(Math.max(x0+k,x1-k),H);x.closePath();x.fill()}
     t+=s.d}
-  const px=W*Math.min(1,wo.t/wo.total);x.fillStyle='rgba(9,12,15,.62)';x.fillRect(0,0,px,H);x.fillStyle='#e7edf1';x.fillRect(px-k,0,2*k,H)}
+  const px=W*Math.min(1,wo.t/wo.total);x.fillStyle=C.woDone;x.fillRect(0,0,px,H);x.fillStyle=C.woCur;x.fillRect(px-k,0,(eink()?3:2)*k,H)}
 
 /* ---------- canvas helpers ---------- */
 function fit(cv){const r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1,W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
@@ -552,27 +577,29 @@ function fit(cv){const r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1
 function drawLive(){
   const {x,W,H,k}=fit($('cv-live'));x.clearRect(0,0,W,H);
   const N=Math.max(120,Math.min(600,st.samples.length)),sm=st.samples.slice(-N),L=8*k,R=38*k,T=30*k,B=20*k,PW=W-L-R,PH=H-T-B;
-  x.font=(11*k)+'px "IBM Plex Mono",monospace';x.textBaseline='alphabetic';
+  x.font=(eink()?'600 ':'')+(11*k)+'px "IBM Plex Mono",monospace';x.textBaseline='alphabetic';x.setLineDash([]);
   const last=sm[sm.length-1]||[];
-  const lg=[['PWR',last[6]!=null?last[6]+' W':'--','#4cc9f0'],['TGT',last[11]!=null?last[11]+' W':'--','#ffc24b'],['HR',last[7]?last[7]+'':'--','#ff4d6a'],['α1',last[10]!=null?last[10].toFixed(2):'--','#34e3a0']];
+  const lg=[['PWR',last[6]!=null?last[6]+' W':'--',C.pwr],['TGT',last[11]!=null?last[11]+' W':'--',C.tgt],['HR',last[7]?last[7]+'':'--',C.hr],['α1',last[10]!=null?last[10].toFixed(2):'--',C.a1]];
   let lx=10*k;x.textAlign='left';
-  for(const [n,v,c] of lg){x.fillStyle=c;x.fillRect(lx,11*k,8*k,2*k);x.fillStyle='#7f8d98';x.fillText(n,lx+12*k,16*k);const w1=x.measureText(n+' ').width;x.fillStyle='#e7edf1';x.fillText(v,lx+12*k+w1,16*k);lx+=12*k+w1+x.measureText(v).width+18*k}
-  x.strokeStyle='#151c22';x.lineWidth=k;x.beginPath();for(let i=0;i<=4;i++){const y=T+PH*i/4;x.moveTo(L,y);x.lineTo(L+PW,y)}for(let i=0;i<=N;i+=60){const xx=L+PW*i/(N-1);x.moveTo(xx,T);x.lineTo(xx,T+PH)}x.stroke();
-  if(sm.length<2){x.fillStyle='#4a5762';x.textAlign='center';x.fillText('NO DATA · กราฟจะขึ้นเมื่อเริ่มบันทึก',L+PW/2,T+PH/2);return}
+  for(const [n,v,sty] of lg){stroke(x,sty,k);x.beginPath();x.moveTo(lx,12*k);x.lineTo(lx+14*k,12*k);x.stroke();x.setLineDash([]);
+    x.fillStyle=C.mute;x.fillText(n,lx+18*k,16*k);const w1=x.measureText(n+' ').width;x.fillStyle=C.ink;x.fillText(v,lx+18*k+w1,16*k);lx+=18*k+w1+x.measureText(v).width+18*k}
+  x.strokeStyle=C.grid;x.lineWidth=k;x.beginPath();for(let i=0;i<=4;i++){const y=T+PH*i/4;x.moveTo(L,y);x.lineTo(L+PW,y)}for(let i=0;i<=N;i+=60){const xx=L+PW*i/(N-1);x.moveTo(xx,T);x.lineTo(xx,T+PH)}x.stroke();
+  if(sm.length<2){x.fillStyle=C.dim;x.textAlign='center';x.fillText('NO DATA · กราฟจะขึ้นเมื่อเริ่มบันทึก',L+PW/2,T+PH/2);return}
   const X=i=>L+PW*(N-sm.length+i)/(N-1);
   let pm=cfg.ftp*1.3,hm=0,hl=999;for(const s of sm){pm=Math.max(pm,s[6]||0,s[11]||0);if(s[7]){hm=Math.max(hm,s[7]);hl=Math.min(hl,s[7])}}
   const hLo=Math.min(90,hl-5),hHi=Math.max(180,hm+5);
   const YP=v=>T+PH-PH*v/pm,YH=v=>T+PH-PH*(v-hLo)/(hHi-hLo),YA=v=>T+PH-PH*Math.min(1.6,Math.max(0,v))/1.6;
-  x.setLineDash([4*k,4*k]);x.strokeStyle='rgba(52,227,160,.45)';x.fillStyle='#34e3a0';x.textAlign='left';
+  x.setLineDash([4*k,4*k]);x.lineWidth=k;x.strokeStyle=C.ref;x.fillStyle=C.refTxt;x.textAlign='left';
   for(const v of [0.75,0.5]){x.beginPath();x.moveTo(L,YA(v));x.lineTo(L+PW,YA(v));x.stroke();x.fillText(v.toFixed(2),L+PW+4*k,YA(v)+4*k)}
-  x.strokeStyle='rgba(76,201,240,.35)';x.beginPath();x.moveTo(L,YP(cfg.ftp));x.lineTo(L+PW,YP(cfg.ftp));x.stroke();x.fillStyle='#4cc9f0';x.fillText('FTP',L+PW+4*k,YP(cfg.ftp)+4*k);
+  x.strokeStyle=C.ftp;x.beginPath();x.moveTo(L,YP(cfg.ftp));x.lineTo(L+PW,YP(cfg.ftp));x.stroke();x.fillStyle=C.ftpTxt;x.fillText('FTP',L+PW+4*k,YP(cfg.ftp)+4*k);
   x.setLineDash([]);
-  const line=(idx,Y,col,wd,skip0)=>{x.beginPath();let on=false;sm.forEach((s,i)=>{const v=s[idx];if(v==null||(skip0&&v===0)){on=false;return}on?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v));on=true});x.strokeStyle=col;x.lineWidth=wd*k;x.stroke()};
+  const line=(idx,Y,sty,skip0)=>{x.beginPath();let on=false;sm.forEach((s,i)=>{const v=s[idx];if(v==null||(skip0&&v===0)){on=false;return}on?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v));on=true});stroke(x,sty,k);x.stroke();x.setLineDash([])};
   const ps=sm.map((s,i)=>{let a=0,n=0;for(let j=Math.max(0,i-2);j<=i;j++){a+=sm[j][6]||0;n++}return a/n});
-  x.beginPath();ps.forEach((v,i)=>i?x.lineTo(X(i),YP(v)):x.moveTo(X(i),YP(v)));x.lineTo(X(ps.length-1),T+PH);x.lineTo(X(0),T+PH);x.closePath();x.fillStyle='rgba(76,201,240,.10)';x.fill();
-  x.beginPath();ps.forEach((v,i)=>i?x.lineTo(X(i),YP(v)):x.moveTo(X(i),YP(v)));x.strokeStyle='#4cc9f0';x.lineWidth=1.4*k;x.stroke();
-  line(11,YP,'rgba(255,194,75,.8)',1.4);line(7,YH,'#ff4d6a',1.8,true);line(10,YA,'#34e3a0',2.2);
-  x.fillStyle='#4a5762';x.textAlign='left';x.fillText('−'+Math.round(N/60)+' min',L,H-5*k);x.textAlign='right';x.fillText('now',L+PW,H-5*k)}
+  x.beginPath();ps.forEach((v,i)=>i?x.lineTo(X(i),YP(v)):x.moveTo(X(i),YP(v)));x.lineTo(X(ps.length-1),T+PH);x.lineTo(X(0),T+PH);x.closePath();x.fillStyle=C.pwrFill;x.fill();
+  line(11,YP,C.tgt);
+  x.beginPath();ps.forEach((v,i)=>i?x.lineTo(X(i),YP(v)):x.moveTo(X(i),YP(v)));stroke(x,C.pwr,k);x.stroke();x.setLineDash([]);
+  line(7,YH,C.hr,true);line(10,YA,C.a1);
+  x.fillStyle=C.dim;x.textAlign='left';x.fillText('−'+Math.round(N/60)+' min',L,H-5*k);x.textAlign='right';x.fillText('now',L+PW,H-5*k)}
 
 /* ---------- map ---------- */
 let map=null,tiles=null,mR=null,mD=null,mDot=null,mStart=null,mPts=null,follow=true,mLastD=-1,mapCache=null;
@@ -587,7 +614,7 @@ function initMap(){
     $('follow').addEventListener('click',()=>{follow=true;$('follow').classList.remove('show');if(st.route){const p=VR.at(st.route,st.phys.d);map.setView([p.lat,p.lon],Math.max(map.getZoom(),16),{animate:false})}});
     new ResizeObserver(()=>map.invalidateSize()).observe($('map'))}
   catch(e){map=null;$('map').classList.add('off');log('แผนที่ใช้ไม่ได้: '+e.message)}}
-function setTiles(){if(!map)return;if(tiles)tiles.remove();const t=TILES[cfg.mapst]||TILES.dark;tiles=L.tileLayer(t[0],Object.assign({maxZoom:19,attribution:t[1]},t[2])).addTo(map)}
+function setTiles(){if(!map)return;if(tiles)tiles.remove();const t=TILES[eink()&&cfg.mapst==='dark'?'street':cfg.mapst]||TILES.dark;tiles=L.tileLayer(t[0],Object.assign({maxZoom:19,attribution:t[1]},t[2])).addTo(map)}
 function mapRoute(r){
   if(!map)return;
   [mR,mD,mDot,mStart].forEach(l=>l&&l.remove());
@@ -595,10 +622,10 @@ function mapRoute(r){
   for(let i=0;i<n;i+=stp)mPts.push([r.lat[i],r.lon[i],r.cum[i]]);
   if(mPts[mPts.length-1][2]!==r.total)mPts.push([r.lat[n-1],r.lon[n-1],r.total]);
   const ll=mPts.map(p=>[p[0],p[1]]);
-  mR=L.polyline(ll,{color:'#7f8d98',weight:4,opacity:.8}).addTo(map);
-  mD=L.polyline([],{color:'#4cc9f0',weight:5,opacity:1}).addTo(map);
-  mStart=L.circleMarker(ll[0],{radius:5,color:'#090c0f',weight:2,fillColor:'#34e3a0',fillOpacity:1}).addTo(map);
-  mDot=L.circleMarker(ll[0],{radius:8,color:'#e7edf1',weight:3,fillColor:'#4cc9f0',fillOpacity:1}).addTo(map);
+  mR=L.polyline(ll,C.route).addTo(map);
+  mD=L.polyline([],C.done).addTo(map);
+  mStart=L.circleMarker(ll[0],Object.assign({radius:5,weight:2,fillOpacity:1},C.start)).addTo(map);
+  mDot=L.circleMarker(ll[0],Object.assign({radius:8,weight:3,fillOpacity:1},C.dot)).addTo(map);
   map.invalidateSize();map.fitBounds(mR.getBounds(),{padding:[20,20],animate:false});mLastD=-1}
 function updateMap(){
   if(!map||!mPts||!st.route)return;
@@ -606,7 +633,7 @@ function updateMap(){
   const p=VR.at(st.route,d),cur=[p.lat,p.lon];mDot.setLatLng(cur);
   let lo=0,hi=mPts.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(mPts[m][2]<=d)lo=m;else hi=m}
   const done=[];for(let i=0;i<=lo;i++)done.push([mPts[i][0],mPts[i][1]]);done.push(cur);mD.setLatLngs(done);
-  if(follow&&st.running)map.panTo(cur,{animate:true,duration:0.45})}
+  if(follow&&st.running)map.panTo(cur,eink()?{animate:false}:{animate:true,duration:0.45})}
 function drawMapFallback(){
   const {x,W,H,k}=fit($('cv-map'));x.clearRect(0,0,W,H);const r=st.route;if(!r||map)return;
   if(!mapCache||mapCache.W!==W||mapCache.H!==H){
@@ -616,11 +643,11 @@ function drawMapFallback(){
     const P=(la,lo)=>[ox+(lo*c-a)*s,oy+(dd-la)*s],pts=[];for(let i=0;i<n;i+=stp)pts.push([P(r.lat[i],r.lon[i]),r.cum[i]]);pts.push([P(r.lat[n-1],r.lon[n-1]),r.total]);
     mapCache={W,H,P,pts}}
   const {P,pts}=mapCache;x.lineJoin=x.lineCap='round';
-  x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0][0],p[0][1]):x.moveTo(p[0][0],p[0][1]));x.strokeStyle='#4a5762';x.lineWidth=3*k;x.stroke();
-  const cp=VR.at(r,st.phys.d),q2=P(cp.lat,cp.lon);x.fillStyle='#4cc9f0';x.beginPath();x.arc(q2[0],q2[1],6*k,0,7);x.fill()}
+  x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0][0],p[0][1]):x.moveTo(p[0][0],p[0][1]));x.strokeStyle=C.fbRoute;x.lineWidth=3*k;x.stroke();
+  const cp=VR.at(r,st.phys.d),q2=P(cp.lat,cp.lon);x.fillStyle=C.fbDot;x.beginPath();x.arc(q2[0],q2[1],6*k,0,7);x.fill()}
 function drawAhead(){
   const el=$('ahead');if(!st.route){el.classList.remove('show');return}el.classList.add('show');
-  const g=VR.gradeAhead(st.route,st.phys.d,1000,10,cfg.loop),col=v=>v==null?'transparent':v<-0.02?'#2b6f8a':v<0.02?'#2a333b':v<0.04?'#8a7a3a':v<0.07?'#c9772f':'#ff4d6a';
+  const g=VR.gradeAhead(st.route,st.phys.d,1000,10,cfg.loop),col=v=>{const a=C.ahead;return v==null?'transparent':v<-0.02?a[0]:v<0.02?a[1]:v<0.04?a[2]:v<0.07?a[3]:a[4]};
   const cells=$('ah-cells');if(cells.children.length!==10)cells.innerHTML='<i></i>'.repeat(10);
   g.forEach((v,i)=>{cells.children[i].style.background=col(v);cells.children[i].title=v==null?'':(v*100).toFixed(1)+'%'});
   let mx=-1,mi=-1;g.forEach((v,i)=>{if(v!=null&&v>mx){mx=v;mi=i}});
@@ -630,7 +657,9 @@ new ResizeObserver(()=>{mapCache=null;drawAll();drawWo()}).observe($('cv-live'))
 
 /* ---------- render (2 Hz) ---------- */
 let gscale=0;
+let rt=0;
 function render(){
+  rt++;if(eink()&&rt%2)return;const heavy=!eink()||rt%10===0;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0,sm=st.samples,n=sm.length;
   const pw=$('m-pw');pw.textContent=Math.round(p3);$('m-pwi').textContent=Math.round(st.power)+' W';$('m-ftp').textContent=Math.round(p3/cfg.ftp*100)+'%';
   /* target + gauge */
@@ -669,12 +698,12 @@ function render(){
       $('seg-aw').textContent=r0(lapAvg(seg.map(s=>s[6])));$('seg-ah').textContent=r0(lapAvg(seg.map(s=>s[7])));
       $('seg-nk').textContent='NEXT';$('seg-next').textContent=nx?(nx.a!=null?Math.round((nx.a+nx.b)/2*wo.int/100)+' W':'FREE')+' · '+ms(nx.d):'END'}
     else{$('seg-sub').textContent='ครบทุกช่วงแล้ว';$('seg-tgt').textContent='—';$('seg-left').textContent='0:00';$('seg-next').textContent='—'}
-    drawWo()}
+    if(heavy)drawWo()}
   else{$('seg-k').textContent='LAP '+li;$('seg-title').textContent=st.running||n?'ปั่นอิสระ':'พร้อม';$('seg-sub').textContent=st.ctl&&cfg.sim&&st.route?'Sim '+cfg.diff+'% · Crr '+cfg.crr+' · CdA '+cfg.cda:'กด LAP เพื่อแบ่งช่วง';
     $('seg-lk').textContent='LAP TIME';$('seg-left').textContent=ms(lap.length);$('seg-left').classList.remove('hot');
     $('seg-aw').textContent=r0(lapAvg(lap.map(s=>s[6])));$('seg-ah').textContent=r0(lapAvg(lap.map(s=>s[7])));
     $('seg-nk').textContent='LAP DIST';$('seg-next').textContent=lap.length?((lap[lap.length-1][4]-lap[0][4])/1000).toFixed(2):'0.00'}
-  drawAll();if(drawerTab==='diag'&&$('drawer').classList.contains('show'))renderDiag()}
+  if(heavy)drawAll();if(drawerTab==='diag'&&$('drawer').classList.contains('show'))renderDiag()}
 setInterval(render,500);
 
 /* ---------- diagnostics ---------- */
@@ -710,7 +739,7 @@ unl.addEventListener('pointerdown',e=>{e.preventDefault();unl.classList.add('hol
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>unl.addEventListener(ev,()=>{clearTimeout(holdT);unl.classList.remove('hold')}));
 
 /* ---------- init ---------- */
-initMap();upStat();chips();segMode();
+initMap();applyTheme();upStat();chips();segMode();
 (async()=>{const rid=load('vr_rt',null);
   if(rid==='none')setNoRoute();
   else if(rid){try{const r=await routeGet(rid);if(r)setRoute(parseGPX(r.gpx,r.name),r.id)}catch(e){}}
