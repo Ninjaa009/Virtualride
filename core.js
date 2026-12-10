@@ -1,5 +1,5 @@
 /* Virtual Ride — pure functions (no DOM). Loaded by the page and by node tests.
-   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null] */
+   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null, artifact%|null] */
 var VR = (function(){
   var FIT_EPOCH = 631065600;
 
@@ -95,6 +95,11 @@ var VR = (function(){
     function w(v,n){v=Math.round(v)>>>0;for(var i=0;i<n;i++)B.push((v>>>(8*i))&255)}
     function def(l,g,f){defs[l]=f;B.push(0x40|l,0,0,g&255,(g>>8)&255,f.length);f.forEach(function(x){B.push(x[0],x[1],x[2])})}
     function dat(l,vals){B.push(l);defs[l].forEach(function(f,i){w(vals[i],f[1])})}
+    var devDefs={};
+    function defDev(l,g,f,dv){defs[l]=f;devDefs[l]=dv;B.push(0x60|l,0,0,g&255,(g>>8)&255,f.length);f.forEach(function(x){B.push(x[0],x[1],x[2])});B.push(dv.length);dv.forEach(function(x){B.push(x[0],x[1],x[2])})}
+    var f32=new DataView(new ArrayBuffer(4));
+    function wf(v){if(v==null||!isFinite(v)){B.push(255,255,255,255);return}f32.setFloat32(0,v,true);for(var i=0;i<4;i++)B.push(f32.getUint8(i))}
+    function wstr(t,n){for(var i=0;i<n;i++)B.push(i<t.length?t.charCodeAt(i)&127:0)}
     var E=0,U8=2,U16=0x84,S32=0x85,U32=0x86,U32Z=0x8C;
     function ft(u){return Math.floor(u)-FIT_EPOCH}
     function c16(v){return Math.max(0,Math.min(65534,v))}
@@ -103,14 +108,24 @@ var VR = (function(){
     var timer=n*1000,elapsed=(last-first+1)*1000,dist=sm[n-1][4]-sm[0][4],odo0=sm[0][4];
     def(0,0,[[0,1,E],[1,2,U16],[2,2,U16],[3,4,U32Z],[4,4,U32]]);
     dat(0,[4,255,1,(opt.serial||20261209)>>>0,ft(first)]);
+    /* DFA a1 + artifact % as developer fields "Alpha1"/"Artifacts" (the names intervals.icu reads from alphaHRV-style files) */
+    var hasA1=sm.some(function(x){return x[10]!=null});
+    if(hasA1){
+      B.push(0x47,0,0,207&255,0,3, 1,16,0x0D, 2,2,U16, 3,1,U8);
+      B.push(0x07);for(var q=0;q<16;q++)B.push([0x56,0x52,0x2D,0x41,0x31][q]||q);w(255,2);B.push(0);
+      B.push(0x48,0,0,206&255,0,6, 0,1,U8, 1,1,U8, 2,1,U8, 3,16,0x07, 8,8,0x07, 14,2,U16);
+      B.push(0x08,0,0,0x88);wstr('Alpha1',16);wstr('',8);w(20,2);
+      B.push(0x08,0,1,0x88);wstr('Artifacts',16);wstr('%',8);w(20,2)}
     def(1,21,[[253,4,U32],[0,1,E],[1,1,E]]);
     dat(1,[ft(first),0,0]);
-    def(2,20,[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]]);
+    var RF=[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]];
+    if(hasA1)defDev(2,20,RF,[[0,4,0],[1,4,0]]);else def(2,20,RF);
     var SC=2147483648/180,hrvDef=false;
     for(var i=0;i<n;i++){var s=sm[i];
       if(i&&s[0]-sm[i-1][0]>1){dat(1,[ft(sm[i-1][0]),0,4]);dat(1,[ft(s[0]),0,0])}
       var gps=s[1]!=null&&s[2]!=null;
       dat(2,[ft(s[0]),gps?s[1]*SC:0x7FFFFFFF,gps?s[2]*SC:0x7FFFFFFF,s[3]!=null?c16((s[3]+500)*5):0xFFFF,(s[4]-odo0)*100,Math.min(65534,s[5]*1000),c16(s[6]||0),s[7]?Math.min(254,s[7]):255,s[8]!=null?Math.min(254,s[8]):255]);
+      if(hasA1){wf(s[10]);wf(s[10]!=null&&s[12]!=null?s[12]:null)}
       var rr=s[9];
       if(rr&&rr.length){
         if(!hrvDef){def(6,78,[[0,10,U16]]);hrvDef=true}

@@ -306,7 +306,7 @@ function record(wall){
   const sec=Math.floor(wall/1000);if(sec<=st.lastSec)return;st.lastSec=sec;
   const p=st.route?VR.at(st.route,st.phys.d):null,rr=st.rrPend;st.rrPend=[];
   st.samples.push([sec,p?+p.lat.toFixed(7):null,p?+p.lon.toFixed(7):null,p?+p.ele.toFixed(1):null,+st.phys.odo.toFixed(2),+st.phys.v.toFixed(3),Math.round(st.power),st.hr?Math.round(st.hr):null,st.cad!=null?Math.round(st.cad):null,
-    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(2):null,st.tgt!=null?Math.round(st.tgt):null]);
+    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(3):null,st.tgt!=null?Math.round(st.tgt):null,st.a1!=null?+st.art.toFixed(1):null]);
   if(st.samples.length%15===0)backup()}
 let hrAlT=0;
 function hrCap(){return wo.on&&wo.cap?wo.cap:cfg.hrcap||0}
