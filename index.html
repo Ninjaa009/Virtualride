@@ -105,7 +105,7 @@ button.dng{color:var(--bad)}
   <div class="brand"><i></i>VIRTUAL RIDE</div>
   <div class="route" id="rname">ไม่มีเส้นทาง</div>
   <div class="chips">
-    <span class="chip" id="c-t">TRN</span><span class="chip" id="c-h">HR</span><span class="chip" id="c-s">SIM</span><span class="chip" id="c-e">ERG</span>
+    <span class="chip" id="c-t">PWR</span><span class="chip" id="c-h">HR</span><span class="chip" id="c-s">SIM</span><span class="chip" id="c-e">ERG</span>
     <span class="chip rec" id="c-rec">REC</span>
   </div>
   <div class="clock" id="clock">0:00:00</div>
@@ -301,13 +301,15 @@ button.dng{color:var(--bad)}
     <div class="panes">
 
       <section class="pane" id="pn-dev">
-        <div class="grp"><h3>Trainer</h3>
-          <div class="row"><button id="cT">เชื่อมต่อเทรนเนอร์</button><span class="imsg" id="devT">ยังไม่ได้เชื่อมต่อ</span></div></div>
+        <div class="grp"><h3>Power source</h3>
+          <div class="row"><button id="cT">เชื่อมต่อ Smart Trainer</button><button id="cP">เชื่อมต่อ Power Meter</button></div>
+          <div class="row"><span class="imsg" id="devT">ยังไม่ได้เชื่อมต่อ</span></div>
+          <p class="note">Smart Trainer ใช้ Bluetooth FTMS และควบคุม ERG/Sim ได้เมื่ออุปกรณ์รองรับ · Power Meter ใช้ Bluetooth Cycling Power และอ่าน Power/Cadence อย่างเดียว</p></div>
         <div class="grp"><h3>Heart rate</h3>
           <div class="row"><button id="cH">เชื่อมต่อสายคาดอก</button><span class="imsg" id="devH">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">DFA α1 ต้องใช้สายคาดอกที่ส่งค่า RR เช่น Polar H10 · ชุบน้ำแผ่นสายก่อนปั่น</p></div>
         <div class="grp"><h3>Demo</h3>
-          <div class="row"><button id="cD">โหมดทดลอง (ไม่มีเทรนเนอร์)</button></div>
+          <div class="row"><button id="cD">โหมดทดลอง (ไม่มีแหล่งวัตต์)</button></div>
           <div class="demo" id="demo"><span class="num" style="font-size:22px;width:80px" id="dwv">150 W</span><input type="range" id="dw" min="0" max="450" step="5" value="150" aria-label="วัตต์จำลอง"></div></div>
       </section>
 

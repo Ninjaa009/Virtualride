@@ -1,6 +1,6 @@
 # Virtual Ride
 
-Indoor riding web app: GPX route on a real map, smart trainer over Web Bluetooth, recorded as a Strava **Virtual Ride** (FIT, sub-sport virtual_activity).
+Indoor riding web app: GPX route on a real map, smart trainer or power meter over Web Bluetooth, recorded as a Strava **Virtual Ride** (FIT, sub-sport virtual_activity).
 Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has no Web Bluetooth).
 
 ## Files
@@ -9,7 +9,7 @@ Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has 
 - `app.js` — controller: Bluetooth, ride loop, workouts, uploads, history, diagnostics
 
 ## Features
-- **Trainer:** FTMS (ERG + Sim with grade, Crr, wind) or Cycling Power fallback; auto-reconnect; built-in trainer test (ERG 150 W / Sim 5%)
+- **Power source:** connect a smart trainer through FTMS (ERG + Sim with grade, Crr, wind) or a standalone power meter through the standard Bluetooth Cycling Power service; auto-reconnect; built-in trainer test (ERG 150 W / Sim 5%)
 - **HR strap:** HR + RR intervals → live DFA α1 (2-min window); RR written to FIT (HRV messages)
 - **Speed model:** m·1.03·dv/dt = 0.976·P/v − m·g·(sinθ + Crr·cosθ) − ½·ρ·CdA·v²
 - **Routes:** GPX upload, Strava Routes import, on-device library, or ride with no route (no GPS in file); 1 km grade-ahead strip

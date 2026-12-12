@@ -54,7 +54,7 @@ function applyTheme(){C=PAL[cfg.theme]||PAL.dark;document.documentElement.datase
 /* ---------- state ---------- */
 const st={route:null,noRoute:false,phys:{v:0,d:0,odo:0},running:false,auto:false,zeroSince:null,samples:[],laps:[0],lapTrig:[],
   power:0,pT:0,cad:null,cT:0,hr:null,hT:0,hrStrap:false,pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,
-  tDev:null,tMode:'',hDev:null,ctl:null,startWall:0,pausedMs:0,pauseAt:0,
+  tDev:null,tMode:'',tKind:'',tPref:'trainer',hDev:null,ctl:null,startWall:0,pausedMs:0,pauseAt:0,
   rrOk:[],rrBad:[],rrPend:[],a1:null,a1T:0,art:0,a1n:0,tgt:null,lastBak:0};
 const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false};
 const wo={ev:null,segs:[],total:0,name:'',t:0,int:100,on:false,erg:true,lastW:null,lastWT:0,curI:-1,segIdx:0,cap:null,beepS:-1};
@@ -191,18 +191,25 @@ function updA1(now){
   st.art=win.length?st.rrBad.length/(win.length+st.rrBad.length)*100:0;
   const a=win.length>=60?VR.dfa(win):null;
   st.a1=a!=null&&isFinite(a)?a:null;st.a1n=win.length}
-async function setupTrainer(dev){
+async function setupPowerSource(dev,preferred){
   chip('t','wait');$('devT').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
-  const gatt=await dev.gatt.connect();let mode='';
-  try{const s=await gatt.getPrimaryService(S.FTMS);const c=await s.getCharacteristic(S.IBD);
-    c.addEventListener('characteristicvaluechanged',onIBD);await c.startNotifications();mode='FTMS';
+  st.ctl=null;st.crankPrev=null;
+  const gatt=await dev.gatt.connect();let mode='',kind='';
+  async function useFTMS(){const s=await gatt.getPrimaryService(S.FTMS),c=await s.getCharacteristic(S.IBD);
+    c.addEventListener('characteristicvaluechanged',onIBD);await c.startNotifications();mode='FTMS';kind='trainer';
     try{const cp=await s.getCharacteristic(S.FCP);cp.addEventListener('characteristicvaluechanged',onCtl);await cp.startNotifications();
-      st.ctl=cp;await cmd([0x00]);await cmd([0x07]);lastSent=null;lastSentT=0;wo.lastW=null}catch(e){st.ctl=null;log('เทรนเนอร์ไม่มี control point: '+e.message)}
-  }catch(e){log('ไม่พบ FTMS ลอง Cycling Power: '+e.message)}
-  if(!mode){const s=await gatt.getPrimaryService(S.CPS);const c=await s.getCharacteristic(S.CPM);
-    c.addEventListener('characteristicvaluechanged',onCPM);await c.startNotifications();mode='Power'}
+      st.ctl=cp;await cmd([0x00]);await cmd([0x07]);lastSent=null;lastSentT=0;wo.lastW=null}catch(e){st.ctl=null;log('Smart Trainer ไม่มี control point: '+e.message)}}
+  async function usePowerMeter(){const s=await gatt.getPrimaryService(S.CPS),c=await s.getCharacteristic(S.CPM);
+    c.addEventListener('characteristicvaluechanged',onCPM);await c.startNotifications();mode='Cycling Power';kind='power'}
+  if(preferred==='power'){
+    try{await usePowerMeter()}catch(e){log('ไม่พบ Cycling Power ลอง FTMS: '+e.message);await useFTMS()}
+  }else{
+    try{await useFTMS()}catch(e){log('ไม่พบ FTMS ลอง Cycling Power: '+e.message);await usePowerMeter()}
+  }
+  st.tKind=kind;
   st.tMode=mode+(st.ctl?' + control':' (อ่านอย่างเดียว)');
-  $('devT').textContent=(dev.name||'Trainer')+' · '+st.tMode;log('เชื่อมต่อเทรนเนอร์ '+(dev.name||'')+' · '+st.tMode);chips();pre()}
+  const type=kind==='power'?'Power Meter':'Smart Trainer';
+  $('devT').textContent=(dev.name||type)+' · '+type+' · '+st.tMode;log('เชื่อมต่อ '+type+' '+(dev.name||'')+' · '+st.tMode);chips();pre()}
 async function setupHR(dev){
   chip('h','wait');$('devH').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
   const gatt=await dev.gatt.connect();const s=await gatt.getPrimaryService(S.HRS);const c=await s.getCharacteristic(S.HRM);
@@ -210,25 +217,34 @@ async function setupHR(dev){
   $('devH').textContent=(dev.name||'HR');log('เชื่อมต่อ HR '+(dev.name||''));chips();pre()}
 async function reconnect(kind){
   const dev=kind==='t'?st.tDev:st.hDev;if(!dev)return;
-  if(kind==='t'){st.ctl=null;st.tMode=''}else st.hrStrap=false;chips();
-  log((kind==='t'?'เทรนเนอร์':'HR')+' หลุด');
+  if(kind==='t'){st.ctl=null;st.tMode='';st.tKind=''}else st.hrStrap=false;chips();
+  log((kind==='t'?'แหล่งวัตต์':'HR')+' หลุด');
   for(let i=1;i<=5;i++){
     chip(kind,'wait');await sleep(2000);
-    try{await (kind==='t'?setupTrainer(dev):setupHR(dev));say('ต่อ'+(kind==='t'?'เทรนเนอร์':' HR ')+'กลับมาแล้ว');return}catch(e){log('ต่อใหม่ครั้งที่ '+i+' ไม่ได้: '+e.message)}}
+    try{await (kind==='t'?setupPowerSource(dev,st.tPref):setupHR(dev));say('ต่อ'+(kind==='t'?'แหล่งวัตต์':' HR ')+'กลับมาแล้ว');return}catch(e){log('ต่อใหม่ครั้งที่ '+i+' ไม่ได้: '+e.message)}}
   chip(kind,'bad');(kind==='t'?$('devT'):$('devH')).textContent='หลุด — กดเชื่อมต่อใหม่';say('การเชื่อมต่อหลุด กดเชื่อมต่อใหม่ในเมนู')}
 function noBT(){if(navigator.bluetooth)return false;say('เบราว์เซอร์นี้ไม่รองรับ Bluetooth — บน iPad ให้เปิดใน Bluefy');return true}
-$('cT').addEventListener('click',async()=>{
+async function connectPowerSource(preferred){
   if(noBT())return;
-  try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S.FTMS]},{services:[S.CPS]}],optionalServices:[S.FTMS,S.CPS,S.HRS]});
-    st.tDev=dev;dev.addEventListener('gattserverdisconnected',()=>reconnect('t'));
-    await setupTrainer(dev);stopDemo();say('เชื่อมต่อเทรนเนอร์แล้ว')}
-  catch(e){if(e.name!=='NotFoundError'){chip('t','bad');$('devT').textContent='เชื่อมต่อไม่ได้';say('เชื่อมต่อไม่ได้: '+e.message+' (ปิดแอปอื่นที่ต่อเทรนเนอร์อยู่ก่อน)')}}});
+  try{const service=preferred==='power'?S.CPS:S.FTMS;
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS]});
+    const old=st.tDev;st.tDev=dev;st.tPref=preferred;
+    dev.addEventListener('gattserverdisconnected',()=>{if(st.tDev===dev)reconnect('t')});
+    if(old&&old!==dev&&old.gatt&&old.gatt.connected)old.gatt.disconnect();
+    await setupPowerSource(dev,preferred);stopDemo();say('เชื่อมต่อ '+(st.tKind==='power'?'Power Meter':'Smart Trainer')+' แล้ว')}
+  catch(e){if(e.name!=='NotFoundError'){
+    if(st.tDev&&(!st.tMode||!st.tDev.gatt.connected)){try{st.tDev.gatt.disconnect()}catch(x){}st.tDev=null;st.tMode='';st.tKind='';st.ctl=null}
+    chip('t','bad');$('devT').textContent='เชื่อมต่อไม่ได้';
+    say('เชื่อมต่อไม่ได้: '+e.message+' (ปิดแอปอื่นที่เชื่อมอุปกรณ์นี้อยู่ก่อน)')}}
+}
+$('cT').addEventListener('click',()=>connectPowerSource('trainer'));
+$('cP').addEventListener('click',()=>connectPowerSource('power'));
 $('cH').addEventListener('click',async()=>{
   if(noBT())return;
   try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S.HRS]}]});
     st.hDev=dev;dev.addEventListener('gattserverdisconnected',()=>reconnect('h'));await setupHR(dev);say('เชื่อมต่อ HR แล้ว')}
   catch(e){if(e.name!=='NotFoundError'){chip('h','bad');say('เชื่อมต่อ HR ไม่ได้: '+e.message)}}});
-function stopDemo(){st.demo=false;$('demo').classList.remove('show');$('cD').textContent='โหมดทดลอง (ไม่มีเทรนเนอร์)';chips();pre()}
+function stopDemo(){st.demo=false;$('demo').classList.remove('show');$('cD').textContent='โหมดทดลอง (ไม่มีแหล่งวัตต์)';chips();pre()}
 $('cD').addEventListener('click',()=>{if(st.demo){stopDemo();return}
   st.demo=true;$('demo').classList.add('show');$('cD').textContent='ปิดโหมดทดลอง';chips();pre();say('โหมดทดลอง: เลื่อนแถบเพื่อกำหนดวัตต์')});
 $('dw').addEventListener('input',()=>{$('dwv').textContent=$('dw').value+' W'});
@@ -240,7 +256,7 @@ $('tSim').addEventListener('click',async()=>{if(!st.ctl){say('เทรนเน
 /* ---------- header chips + pre-flight ---------- */
 function chip(id,cls){const el=$('c-'+id);if(el)el.className='chip'+(cls?' '+cls:'')}
 function chips(){
-  chip('t',st.tDev&&st.tMode?'on':st.demo?'wait':'');$('c-t').textContent=st.demo&&!st.tDev?'DEMO':'TRN';
+  chip('t',st.tDev&&st.tMode?'on':st.demo?'wait':'');$('c-t').textContent=st.demo&&!st.tDev?'DEMO':st.tKind==='power'?'PM':st.tKind==='trainer'?'TRN':'PWR';
   chip('h',st.hrStrap?'on':'');
   chip('s',st.ctl&&cfg.sim&&!(wo.on&&wo.erg)?'on':'');$('c-s').textContent=cfg.sim?'SIM '+cfg.diff+'%':'SIM';
   chip('e',wo.on&&wo.erg&&st.ctl?'on':wo.on&&wo.erg?'wait':'')}
@@ -250,7 +266,7 @@ function pre(){
     const t=st.auto?'AUTO-PAUSE — เริ่มปั่นแล้วจะบันทึกต่อเอง':st.running?'กำลังบันทึก · กด LAP เพื่อแบ่งช่วง':'หยุดพัก — กด RESUME เพื่อปั่นต่อ';
     if(P.dataset.t!==t){P.dataset.t=t;P.innerHTML='<span class="msg">'+esc(t)+'</span>'}return}
   const steps=[['route',st.route?'✓ ROUTE':st.noRoute?'✓ NO ROUTE':'1 ROUTE',!!(st.route||st.noRoute),false],
-    ['dev',st.tDev&&st.tMode?'✓ TRAINER':st.demo?'✓ DEMO':'2 TRAINER',!!(st.tMode||st.demo),false],
+    ['dev',st.tDev&&st.tMode?'✓ '+(st.tKind==='power'?'POWER METER':'TRAINER'):st.demo?'✓ DEMO':'2 POWER SOURCE',!!(st.tMode||st.demo),false],
     ['dev',st.hrStrap?'✓ HR':'HR · ไม่บังคับ',st.hrStrap,true],
     ['plan',wo.segs.length?'✓ '+wo.name.slice(0,22):'PLAN · ไม่บังคับ',!!wo.segs.length,true]];
   const key=steps.map(s=>s[1]).join('|');if(P.dataset.t===key)return;P.dataset.t=key;
@@ -269,7 +285,7 @@ async function lockScreen(){try{if(navigator.wakeLock){wake=await navigator.wake
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.running)lockScreen()});
 function start(){
   audioUnlock();
-  if(!st.tDev&&!st.demo){say('เชื่อมต่อเทรนเนอร์ หรือเปิดโหมดทดลองก่อน');openDrawer('dev');return}
+  if(!st.tDev&&!st.demo){say('เชื่อมต่อ Smart Trainer / Power Meter หรือเปิดโหมดทดลองก่อน');openDrawer('dev');return}
   if(!st.route&&!st.noRoute){say('เลือกเส้นทาง หรือกด "ไม่ใช้เส้นทาง"');openDrawer('route');return}
   st.running=true;st.auto=false;st.zeroSince=null;
   if(!st.startWall)st.startWall=Date.now();if(st.pauseAt){st.pausedMs+=Date.now()-st.pauseAt;st.pauseAt=0}
@@ -356,7 +372,7 @@ $('bakRest').addEventListener('click',async()=>{const b=load('vr_bak',null);if(!
   st.phys={v:0,d:b.d||0,odo:last[4]};if(wo.segs.length&&b.wt!=null){wo.t=b.wt;wo.curI=-1}
   st.pausedMs=Math.max(0,(last[0]-b.s[0][0]+1-b.s.length)*1000);
   $('bak').classList.remove('show');$('go').textContent='RESUME';$('fin').disabled=false;$('lap').disabled=false;pre();drawAll();
-  say('กู้คืน '+Math.round(b.s.length/60)+' นาที · เชื่อมต่อเทรนเนอร์แล้วกด RESUME');log('กู้คืนจาก backup')});
+  say('กู้คืน '+Math.round(b.s.length/60)+' นาที · เชื่อมต่อแหล่งวัตต์แล้วกด RESUME');log('กู้คืนจาก backup')});
 $('bakDrop').addEventListener('click',e=>{const b=e.currentTarget;if(b.dataset.c){del('vr_bak');$('bak').classList.remove('show')}else{b.dataset.c=1;b.textContent='แตะอีกครั้งเพื่อยืนยัน'}});
 
 /* ---------- files ---------- */
@@ -713,8 +729,8 @@ function renderDiag(){
   const tr=dg.tPk.length/5,hr=dg.hPk.length/5,rr=dg.rrPk.length*12;
   const rows=[
     ['Web Bluetooth',navigator.bluetooth?c(true,'พร้อม'):c(false,'ไม่รองรับ — ใช้ Bluefy')],
-    ['Trainer',st.tDev?c(!!st.tMode,(st.tDev.name||'?')+' · '+(st.tMode||'กำลังต่อ')):st.demo?c(null,'DEMO'):c(false,'ยังไม่ได้เชื่อมต่อ')],
-    ['Trainer data',st.tDev?c(tr>=1,tr.toFixed(1)+' pkt/s · power '+Math.round(st.power)+' W · '+age(st.pT)):'—'],
+    ['Power source',st.tDev?c(!!st.tMode,(st.tDev.name||'?')+' · '+(st.tKind==='power'?'Power Meter':'Smart Trainer')+' · '+(st.tMode||'กำลังต่อ')):st.demo?c(null,'DEMO'):c(false,'ยังไม่ได้เชื่อมต่อ')],
+    ['Power data',st.tDev?c(tr>=1,tr.toFixed(1)+' pkt/s · power '+Math.round(st.power)+' W · '+age(st.pT)):'—'],
     ['Control point',st.ctl?c(true,'มี'):st.tDev?c(false,'ไม่มี (ERG/Sim ใช้ไม่ได้)'):'—'],
     ['Last command',dg.cmd?(OPN[dg.cmd.op]||dg.cmd.op)+' · '+age(dg.cmd.t)+' ago':'—'],
     ['Trainer reply',dg.cp?c(dg.cp.ok,(OPN[dg.cp.op]||dg.cp.op)+': '+dg.cp.text+' · '+age(dg.cp.t)+' ago'):'—'],
