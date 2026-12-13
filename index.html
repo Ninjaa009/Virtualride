@@ -157,7 +157,7 @@ button.dng{color:var(--bad)}
   </div>
   <div class="gauge" id="gauge"><div class="tr"></div><div class="fill" id="g-fill"></div><div class="band" id="g-band"></div><div class="mk" id="g-mk"></div><div id="g-sc"></div></div>
   <div class="gline"><span>TGT <b id="m-tgt">—</b></span><span>Δ <b id="m-dev">—</b></span><span>NP <b id="m-np">—</b></span><span>AVG <b id="m-avg">—</b></span></div>
-  <div class="gline">พลังงานโดยประมาณ <b id="ride-kcal">0 kcal</b></div>
+
 </section>
 
 <style>
@@ -169,6 +169,7 @@ button.dng{color:var(--bad)}
 #m-hr{color:var(--hr)}#m-a1{color:var(--a1)}#m-cad{color:var(--cad)}
 </style>
 <section class="tiles">
+  <div class="t"><span class="k">KCAL · แคลอรี่</span><span class="v" id="ride-kcal">0 kcal</span><span class="u">ประมาณจากวัตต์</span></div>
   <div class="t"><span class="k">SPD</span><span class="v" id="m-spd">0.0</span><span class="u">km/h</span></div>
   <div class="t"><span class="k">DIST</span><span class="v" id="m-dist">0.00</span><span class="u" id="m-dtot">km</span></div>
   <div class="t"><span class="k">TIME · MOVING</span><span class="v" id="m-time">0:00:00</span><span class="u" id="m-el">elapsed 0:00:00</span></div>
@@ -451,6 +452,6 @@ button.dng{color:var(--bad)}
 
 <script src="core.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=kcal2"></script>
 </body>
 </html>
