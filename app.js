@@ -472,8 +472,9 @@ let curRide=null;
 async function saveRide(){
   if(!st.samples.length)return;
   try{const sm=st.samples,s=lastStats||VR.stats(sm,cfg.ftp,cfg.lthr),f=fitFile(sm),id=sm[0][0];
+    const summary={kpi:$('kpi').innerHTML,zp:$('zp').innerHTML,zh:$('zh').innerHTML,laps:$('laps').innerHTML,note:$('power-note').textContent,points:sm.map(r=>[r[0],r[6],r[7],r[10],r[12]])};
     const old=await rideGet(id).catch(()=>null);
-    await ridePut({id,fname:f.name,name:'Virtual Ride'+(st.route?' · '+st.route.name:'')+(wo.segs.length?' · '+wo.name:''),t:s.t,km:s.km,ap:s.ap,np:s.np,tss:s.tss,hr:s.ahr,fit:await f.arrayBuffer(),up:old&&old.t===s.t?old.up:{}});
+    await ridePut({id,summary,fname:f.name,name:'Virtual Ride'+(st.route?' · '+st.route.name:'')+(wo.segs.length?' · '+wo.name:''),t:s.t,km:s.km,ap:s.ap,np:s.np,tss:s.tss,hr:s.ahr,fit:await f.arrayBuffer(),up:old&&old.t===s.t?old.up:{}});
     curRide=id;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
     $('svmsg').textContent='เก็บการปั่นนี้ไว้ในเครื่องแล้ว · ดูย้อนหลังได้ที่เมนู → ประวัติ';log('เก็บการปั่นในเครื่อง '+f.name)}
   catch(e){$('svmsg').textContent='เก็บในเครื่องไม่ได้ ('+e.message+') · กด SAVE FIT ไว้ก่อน';log('เก็บการปั่นไม่ได้: '+e.message)}}
@@ -495,6 +496,23 @@ async function listRides(){
     const msg=document.createElement('div');msg.className='imsg';const say2=t=>{msg.textContent=t};
     const row=document.createElement('div');row.className='row';
     const mk=(t,fn,cls)=>{const x=document.createElement('button');x.textContent=t;if(cls)x.className=cls;x.addEventListener('click',fn);row.appendChild(x);return x};
+    mk('ดูสรุป',()=>{
+      let panel=it.querySelector('.ride-summary');
+      if(panel){panel.remove();return}
+      panel=document.createElement('section');panel.className='ride-summary';
+      const data=r.summary;
+      if(data){
+        const add=(tag,cls,html)=>{const node=document.createElement(tag);node.className=cls;node.innerHTML=html;panel.appendChild(node);return node};
+        add('div','kpi',data.kpi);add('h3','','Power zones');add('div','zb',data.zp);add('h3','','HR zones');add('div','zb',data.zh);
+        add('h3','','Laps');add('table','ltab',data.laps);
+        const v=vtFit(data.points.map(([t,pw,hr,a1,art])=>({t,pw,hr,a1:art<=5?a1:null})));
+        if(v.fw){const plot=add('div','scat','<svg width="100%" height="100%"></svg>');requestAnimationFrame(()=>drawVt(plot,v))}
+        const note=document.createElement('p');note.textContent=data.note;panel.appendChild(note);
+      }else{
+        panel.textContent='สรุปการปั่น · '+hms(r.t)+' · '+r.km.toFixed(2)+' km · '+Math.round(r.ap)+' W · ≈ '+rideKcal(r.ap*r.t)+' kcal · NP '+rw(r.np)+' · TSS '+Math.round(r.tss)+(r.hr?' · HR '+Math.round(r.hr)+' bpm':'');
+      }
+      it.appendChild(panel);
+    });
     mk('SAVE FIT',()=>saveFile(recFile(r),say2));
     mk('SHARE',()=>shareFile(recFile(r),say2));
     const ub=mk('UPLOAD',async()=>{
