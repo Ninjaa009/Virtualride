@@ -392,6 +392,35 @@ function zoneRows(arr,names,cols,lims,ref,unit){const tot=arr.reduce((a,b)=>a+b,
   return arr.map((v,i)=>{const lo=i?Math.round(lims[i-1]*ref):0,hi=i<lims.length?Math.round(lims[i]*ref):null;
     return '<div class="zr"><span>'+names[i]+'</span><i title="'+lo+(hi?'–'+hi:'+')+' '+unit+'"><b style="width:'+(v/tot*100).toFixed(1)+'%;background:'+cols[i]+'"></b></i><span>'+ms(v)+' · '+Math.round(v/tot*100)+'%</span></div>'}).join('')}
 let lastStats=null;
+const rideKcal=joules=>Math.round(joules/(4184*0.24));
+function vtFit(pts){
+  // each α1 value describes the previous 2 minutes, so pair it with mean power and HR over that window
+  const n=pts.length,cw=new Float64Array(n+1),cn=new Float64Array(n+1),ch=new Float64Array(n+1),chn=new Float64Array(n+1);
+  for(let i=0;i<n;i++){const p=pts[i];cw[i+1]=cw[i]+(p.pw??0);cn[i+1]=cn[i]+(p.pw!=null?1:0);ch[i+1]=ch[i]+(p.hr??0);chn[i+1]=chn[i]+(p.hr!=null?1:0)}
+  const X=[],H=[],Y=[];let j=0;
+  for(let i=0;i<n;i++){const p=pts[i];if(p.a1==null||p.a1<0.25||p.a1>1.5)continue;while(pts[j].t<p.t-120)j++;
+    const kw=cn[i+1]-cn[j],kh=chn[i+1]-chn[j];if(kw<60)continue;X.push((cw[i+1]-cw[j])/kw);H.push(kh?(ch[i+1]-ch[j])/kh:null);Y.push(p.a1)}
+  if(Y.length<60)return{ok:false,n:Y.length,why:`มีค่า α1 ที่ใช้ได้ ${Y.length} จุด — ต้องการอย่างน้อย 60 (ต่อ H10 ให้ส่ง RR และปั่นเกิน ~4 นาที)`};
+  const fit=(x,y)=>{const m=x.length,mx=x.reduce((s,v)=>s+v,0)/m,my=y.reduce((s,v)=>s+v,0)/m;let sxy=0,sxx=0,syy=0;for(let i=0;i<m;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;syy+=(y[i]-my)**2}const b=sxx?sxy/sxx:0;return{b,a:my-b*mx,r2:sxx&&syy?sxy*sxy/(sxx*syy):0}};
+  const fw=fit(X,Y),hx=[],hy=[];H.forEach((h,i)=>{if(h!=null){hx.push(h);hy.push(Y[i])}});const fh=hx.length>=60?fit(hx,hy):null;
+  const minA=Math.min(...Y),maxA=Math.max(...Y),minW=Math.min(...X),maxW=Math.max(...X),at=(f,y)=>f&&f.b<0?(y-f.a)/f.b:null;
+  const ok=fw.b<0&&fw.r2>=0.3&&maxW-minW>=25;
+  return{ok,n:Y.length,fw,fh,X,Y,minA,maxA,minW,maxW,vt1:at(fw,0.75),vt2:at(fw,0.5),h1:at(fh,0.75),h2:at(fh,0.5),spans1:minA<0.75&&maxA>0.75,spans2:minA<0.5&&maxA>0.5,
+    why:ok?'':fw.b>=0?'α1 ไม่ลดลงเมื่อวัตต์เพิ่ม — ความหนักในเซสชันนี้ยังต่างกันไม่พอ':maxW-minW<25?`ช่วงวัตต์แคบเกินไป (${Math.round(minW)}–${Math.round(maxW)} W) — ต้องมีหลายระดับความหนัก`:`ความสัมพันธ์ระหว่าง α1 กับวัตต์ยังไม่ชัด (r² ${fw.r2.toFixed(2)})`};
+}
+function drawVt(el,V,cp){
+  const P={ok:C.ref,bad:C.thr,line:C.grid,dim:C.mute,ink:C.ink,acc:C.pwr.c},svg=el.querySelector('svg'),W=el.clientWidth,H=el.clientHeight;if(!W)return;
+  const L=40,R=10,T=14,B=22,pw=W-L-R,ph=H-T-B,x0=Math.floor((V.minW-10)/10)*10,x1=Math.ceil((V.maxW+10)/10)*10,y0=0.2,y1=1.5;
+  const X=x=>L+(x-x0)/(x1-x0)*pw,Y=y=>T+(1-(Math.min(y1,Math.max(y0,y))-y0)/(y1-y0))*ph;let s='';
+  [0.5,0.75,1,1.25].forEach(y=>{s+=`<line x1="${L}" x2="${L+pw}" y1="${Y(y)}" y2="${Y(y)}" stroke="${y===0.75?P.ok:y===0.5?P.bad:P.line}" ${y===0.75||y===0.5?'stroke-dasharray="3 3"':''} stroke-width="1"/><text x="${L-6}" y="${Y(y)+3.5}" fill="${P.dim}" font-size="10.5" text-anchor="end">${y}</text>`});
+  const st2=Math.max(1,Math.ceil(V.X.length/500));for(let i=0;i<V.X.length;i+=st2)s+=`<circle cx="${X(V.X[i]).toFixed(1)}" cy="${Y(V.Y[i]).toFixed(1)}" r="1.8" fill="${P.ink}" opacity=".28"/>`;
+  s+=`<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(V.fw.a+V.fw.b*x0)}" y2="${Y(V.fw.a+V.fw.b*x1)}" stroke="${P.acc}" stroke-width="1.75"/>`;
+  if(V.ok&&V.spans1&&V.vt1>=V.minW&&V.vt1<=V.maxW)s+=`<line x1="${X(V.vt1)}" x2="${X(V.vt1)}" y1="${T}" y2="${T+ph}" stroke="${P.acc}" stroke-width="1" stroke-dasharray="2 3"/><text x="${X(V.vt1)+4}" y="${T+10}" fill="${P.acc}" font-size="11" font-weight="600">≈VT1 ${Math.round(V.vt1)} W</text>`;
+  s+=`<path d="M${L} ${T} V${T+ph} H${L+pw}" fill="none" stroke="${P.dim}" stroke-width="1"/>`;
+  [x0,(x0+x1)/2,x1].forEach((x,k)=>{s+=`<line x1="${X(x)}" x2="${X(x)}" y1="${T+ph}" y2="${T+ph+4}" stroke="${P.dim}"/><text x="${X(x)}" y="${H-6}" fill="${P.dim}" font-size="10.5" text-anchor="${k===0?'start':k===2?'end':'middle'}">${Math.round(x)} W</text>`});
+  s+=`<text x="${L}" y="9" fill="${P.ink}" font-size="11.5" font-weight="600">α1 เทียบ Power (เฉลี่ย 2 นาที)</text>`;
+  svg.innerHTML=s;
+}
 $('fin').addEventListener('click',()=>{
   if(st.running)pause();if(!st.samples.length){say('ยังไม่มีข้อมูล');return}
   const sm=st.samples,s=VR.stats(sm,cfg.ftp,cfg.lthr);lastStats=s;
@@ -399,6 +428,11 @@ $('fin').addEventListener('click',()=>{
   const a1=s.a1&&s.a1.hr&&s.a1.inRange?Math.round(s.a1.hr)+' bpm':'—';
   const K=[['TIME',hms(s.t)],['ELAPSED',hms(s.elapsed)],['DIST',s.km.toFixed(2)+' km'],['AVG',Math.round(s.ap)+' W'],['NP',Math.round(s.np)+' W'],['IF',s.if.toFixed(2)],['TSS',Math.round(s.tss)],
     ['AVG HR',s.ahr?Math.round(s.ahr)+'':'—'],['MAX HR',s.maxhr||'—'],['HR @ α1 0.75',a1],['BEST 5 s',rw(s.best.s5)],['BEST 1 m',rw(s.best.m1)],['BEST 5 m',rw(s.best.m5)],['BEST 20 m',rw(s.best.m20)]];
+  K.unshift(['พลังงานโดยประมาณ',rideKcal(sm.reduce((sum,row)=>sum+row[6],0))+' kcal']);
+  const estimate=vtFit(sm.map(row=>({t:row[0],pw:row[6],hr:row[7],a1:row[12]<=5?row[10]:null})));
+  $('power-fit').hidden=!estimate.fw;
+  $('power-note').textContent=estimate.why||[ [0.75,estimate.spans1,estimate.vt1],[0.5,estimate.spans2,estimate.vt2] ].map(([level,spans,w])=>'α1 '+level+' ≈ '+(spans&&w>=estimate.minW&&w<=estimate.maxW?Math.round(w)+' W':'นอกช่วงข้อมูล')).join(' · ');
+  if(estimate.fw)requestAnimationFrame(()=>drawVt($('power-fit'),estimate));
   $('kpi').innerHTML=K.map(k=>'<div><span class="k">'+k[0]+'</span><span class="num">'+esc(k[1])+'</span></div>').join('');
   $('zp').innerHTML=zoneRows(s.pz,PZN,C.pz,VR.PZ,cfg.ftp,'W');
   $('zh').innerHTML=s.ahr?zoneRows(s.hz,HZN,C.hz,VR.HZ,cfg.lthr,'bpm'):'<p class="note">ไม่มีข้อมูล HR</p>';
@@ -689,6 +723,7 @@ function render(){
   const scKey=gscale+':'+cfg.ftp;if($('g-sc').dataset.k!==scKey){$('g-sc').dataset.k=scKey;$('g-sc').innerHTML=[0,cfg.ftp,gscale].map((v,i)=>'<span class="sc" style="left:'+pc(v)+'%;'+(i===0?'transform:none':i===2?'transform:translateX(-100%)':'')+'">'+(i===1?'FTP '+v:v)+'</span>').join('')}
   /* stats */
   let sp=0;for(let i=0;i<n;i++)sp+=sm[i][6];
+  $('ride-kcal').textContent=rideKcal(sp)+' kcal';
   const npv=n>=30?VR.np(sm):null;$('m-avg').textContent=n?Math.round(sp/n)+' W':'—';$('m-np').textContent=npv?Math.round(npv)+' W':'—';
   const ifv=npv?npv/cfg.ftp:0;$('m-tss').textContent=npv?Math.round(n*npv*ifv/(cfg.ftp*3600)*100):0;$('m-if').textContent='IF '+ifv.toFixed(2);
   $('m-spd').textContent=(st.phys.v*3.6).toFixed(1);$('m-dist').textContent=(st.phys.odo/1000).toFixed(2);
