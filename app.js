@@ -480,6 +480,51 @@ async function saveRide(){
   catch(e){$('svmsg').textContent='เก็บในเครื่องไม่ได้ ('+e.message+') · กด SAVE FIT ไว้ก่อน';log('เก็บการปั่นไม่ได้: '+e.message)}}
 async function markUp(k,v){if(curRide==null)return;try{const r=await rideGet(curRide);if(r){r.up=r.up||{};r.up[k]=v;await ridePut(r)}}catch(e){}}
 const recFile=r=>new File([r.fit],r.fname,{type:'application/octet-stream'});
+// Decode the little-endian FIT layout written by Virtual Ride, including developer fields.
+function readRideReport(buffer){
+  const d=new DataView(buffer),defs=[],points=[],laps=[];
+  let p=d.getUint8(0),end=p+d.getUint32(4,true),ftp=0;
+  if(end>d.byteLength)throw Error('FIT incomplete');
+  while(p<end){
+    const h=d.getUint8(p++),id=h&15;
+    if(h&64){
+      p+=2;const kind=d.getUint16(p,true);p+=2;const fields=[];
+      function readFields(dev){const n=d.getUint8(p++);for(let i=0;i<n;i++){fields.push([d.getUint8(p),d.getUint8(p+1),dev]);p+=3}}
+      readFields(false);if(h&32)readFields(true);defs[id]={kind,fields};continue;
+    }
+    const {kind,fields}=defs[id],v={},extra={};
+    for(const [key,size,dev] of fields){
+      if(dev&&size===4){const x=d.getFloat32(p,true);extra[key]=Number.isFinite(x)?x:null}
+      else if(size===1)v[key]=d.getUint8(p);else if(size===2)v[key]=d.getUint16(p,true);else if(size===4)v[key]=d.getUint32(p,true);
+      p+=size;
+    }
+    if(kind===20)points.push({t:v[253],pw:v[7],hr:v[3]===255?null:v[3],a1:extra[1]<=5?extra[0]:null});
+    if(kind===19)laps.push(v);
+    if(kind===18&&v[45]<65535)ftp=v[45];
+  }
+  return {points,laps,ftp};
+}
+function openRideReport(r){
+  const box=document.createElement('dialog');box.className='ride-report';
+  const escText=esc;
+  let body='';
+  try{
+    const {points,laps,ftp}=readRideReport(r.fit),v=vtFit(points);
+    const paired=points.filter(p=>p.hr>0),half=Math.floor(paired.length/2);
+    const efficiency=a=>a.reduce((s,p)=>s+p.pw,0)/a.reduce((s,p)=>s+p.hr,0);
+    const drift=half>=600?100*(1-efficiency(paired.slice(half))/efficiency(paired.slice(0,half))):NaN;
+    const vals=[['เวลาปั่น',hms(r.t)],['ระยะทาง',r.km.toFixed(2)+' km'],['ความเร็วเฉลี่ย',(r.km*3600/r.t).toFixed(1)+' km/h'],['Power เฉลี่ย',rw(r.ap)],['พลังงานโดยประมาณ',rideKcal(points.reduce((s,p)=>s+p.pw,0))+' kcal'],['Pw:HR decoupling',Number.isFinite(drift)?drift.toFixed(1)+'%':'—'],['NP / TSS',rw(r.np)+' / '+Math.round(r.tss)],['α1 ที่ใช้ได้',v.n+' จุด']];
+    body='<div class="kpi">'+vals.map(([k,x])=>'<div><small>'+k+'</small><b>'+x+'</b></div>').join('')+'</div><h3>แต่ละ Lap</h3><table class="ltab"><tr><th>Lap</th><th>เวลา</th><th>วัตต์เฉลี่ย</th><th>HR</th><th>HR สูงสุด</th></tr>'+laps.map((l,i)=>'<tr><td>'+(i+1)+'</td><td>'+ms(l[8]/1000)+'</td><td>'+l[19]+'</td><td>'+(l[15]===255?'—':l[15])+'</td><td>'+(l[16]===255?'—':l[16])+'</td></tr>').join('')+'</table>';
+    if(ftp){const zones=Array(7).fill(0);for(const p of points){let i=VR.PZ.findIndex(limit=>p.pw<limit*ftp);zones[i<0?6:i]++}
+      body+='<h3>เวลาในโซนกำลัง · FTP '+ftp+' W</h3><div class="zone-strip">'+zones.map((n,i)=>'<i style="flex:'+n+';background:'+C.pz[i]+'"></i>').join('')+'</div><p>'+zones.map((n,i)=>n?'Z'+(i+1)+' '+ms(n)+' · '+Math.round(n/points.length*100)+'%':'').filter(Boolean).join('　')+'</p>'}
+    const threshold=(w,spans)=>v.ok&&spans&&w>=v.minW&&w<=v.maxW?rw(w):'—';
+    body+='<h3>VT1 จาก DFA α1</h3><strong>'+threshold(v.vt1,v.spans1)+'</strong><p>'+escText(v.why||('α1 = 0.75 · R² '+v.fw.r2.toFixed(2)+' · VT2 โดยประมาณ '+threshold(v.vt2,v.spans2)))+'</p>';
+    if(v.fw){body+='<div class="scat"><svg width="100%" height="100%"></svg></div>';requestAnimationFrame(()=>{if(box.open)drawVt(box.querySelector('.scat'),v)})}
+  }catch(e){body='<p>'+hms(r.t)+' · '+r.km.toFixed(2)+' km · '+rw(r.ap)+' · อ่านรายละเอียด FIT ไม่สำเร็จ</p>'}
+  box.innerHTML='<header><b>'+escText(r.name)+'</b><button>ปิด</button></header><small>'+new Date(r.id*1000).toLocaleString('th-TH')+'</small>'+body;
+  document.body.append(box);box.querySelector('button').onclick=()=>box.close();box.onclose=()=>box.remove();box.showModal();
+}
+
 async function listRides(){
   let all;try{all=await rideAll()}catch(e){$('hnote').textContent='เครื่องนี้เก็บข้อมูลในแอปไม่ได้ · ใช้ SAVE FIT แทน';return}
   all.sort((a,b)=>b.id-a.id);$('hcount').textContent=all.length?'('+all.length+')':'';
@@ -496,23 +541,7 @@ async function listRides(){
     const msg=document.createElement('div');msg.className='imsg';const say2=t=>{msg.textContent=t};
     const row=document.createElement('div');row.className='row';
     const mk=(t,fn,cls)=>{const x=document.createElement('button');x.textContent=t;if(cls)x.className=cls;x.addEventListener('click',fn);row.appendChild(x);return x};
-    mk('ดูสรุป',()=>{
-      let panel=it.querySelector('.ride-summary');
-      if(panel){panel.remove();return}
-      panel=document.createElement('section');panel.className='ride-summary';
-      const data=r.summary;
-      if(data){
-        const add=(tag,cls,html)=>{const node=document.createElement(tag);node.className=cls;node.innerHTML=html;panel.appendChild(node);return node};
-        add('div','kpi',data.kpi);add('h3','','Power zones');add('div','zb',data.zp);add('h3','','HR zones');add('div','zb',data.zh);
-        add('h3','','Laps');add('table','ltab',data.laps);
-        const v=vtFit(data.points.map(([t,pw,hr,a1,art])=>({t,pw,hr,a1:art<=5?a1:null})));
-        if(v.fw){const plot=add('div','scat','<svg width="100%" height="100%"></svg>');requestAnimationFrame(()=>drawVt(plot,v))}
-        const note=document.createElement('p');note.textContent=data.note;panel.appendChild(note);
-      }else{
-        panel.textContent='สรุปการปั่น · '+hms(r.t)+' · '+r.km.toFixed(2)+' km · '+Math.round(r.ap)+' W · ≈ '+rideKcal(r.ap*r.t)+' kcal · NP '+rw(r.np)+' · TSS '+Math.round(r.tss)+(r.hr?' · HR '+Math.round(r.hr)+' bpm':'');
-      }
-      it.appendChild(panel);
-    });
+    mk('ดูสรุป',()=>openRideReport(r));
     mk('SAVE FIT',()=>saveFile(recFile(r),say2));
     mk('SHARE',()=>shareFile(recFile(r),say2));
     const ub=mk('UPLOAD',async()=>{
