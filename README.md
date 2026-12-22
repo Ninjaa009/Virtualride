@@ -23,3 +23,10 @@ Keys are stored only in that browser (localStorage), never in this repo.
 - **Strava:** strava.com/settings/api → Authorization Callback Domain `ninjaa009.github.io`; paste Client ID + Secret; tap "เชื่อมต่อ Strava" (scope read, read_all, activity:write).
 - **intervals.icu:** Athlete ID + API key from Settings → Developer Settings. "ดึง FTP · LTHR · น้ำหนัก" syncs ride settings.
 If intervals.icu already syncs from Strava, upload to Strava only to avoid duplicates.
+
+## 3D view
+The **3D** button in the header opens a full-screen world built from the loaded route (or an invented loop when riding without one; that scenery is never written to the file). The rider can use a road or a time-trial bike and rides seated, standing or automatically. It is optional and downloads about 5 MB on first use only. `view3d.js` only reads ride state, so recording, ERG/SIM and uploads do not depend on it. If the device cannot keep up it lowers quality in steps and finally returns to the dashboard.
+
+Source is in `3d/src`; rebuild with `cd 3d && npm install && npm run build`.
+
+Credits: three.js (MIT) · human mesh from MakeHuman (CC0) · ground and rock photos from ambientCG (CC0) · leaf and bark images from ez-tree (MIT). Terrain, trees, bike and buildings are generated in code.

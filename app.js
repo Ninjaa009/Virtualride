@@ -303,9 +303,19 @@ $('lap').addEventListener('click',()=>{if(newLap(0)){beep(1046,0.12);say('LAP '+
 
 /* ---------- main loop ---------- */
 function woAt(t){let s=0;for(let i=0;i<wo.segs.length;i++){const g=wo.segs[i];if(t<s+g.d)return{i,seg:g,f:(t-s)/g.d,left:s+g.d-t,start:s};s+=g.d}return null}
+/* building the 3D world can hold the page for a few seconds while the rider keeps pedalling:
+   fill those seconds at the last known power so time, distance and the plan stay right.
+   Not used after the app was in the background. */
+let wasHid=false;document.addEventListener('visibilitychange',()=>{wasHid=true});
+function catchUp(gap,wall){const hid=wasHid;wasHid=false;if(!(gap>1.5&&gap<=12)||hid||document.hidden||!st.running||st.auto||!(st.power>0))return gap;
+  const t0=wall-gap*1000,k=Math.floor(gap);for(const f of['pT','cT','hT'])if(t0-st[f]<3000)st[f]=wall-500;
+  for(let i=0;i<k;i++){const g=st.route?VR.grade(st.route,st.phys.d):0;VR.step(st.phys,{P:st.power,grade:g,m:cfg.rider+cfg.bike,cda:cfg.cda,crr:cfg.crr},1);
+    if(st.route&&st.phys.d>=st.route.total){if(cfg.loop)st.phys.d-=st.route.total;else{st.phys.d=st.route.total;break}}
+    if(wo.on)wo.t+=1;record(t0+(i+1)*1000)}
+  return gap-k}
 function tick(){
-  const now=performance.now();let dt=(now-st.lastTick)/1000;st.lastTick=now;if(dt>1)dt=1;
-  const wall=Date.now();
+  const now=performance.now();let dt=(now-st.lastTick)/1000;st.lastTick=now;
+  const wall=Date.now();dt=catchUp(dt,wall);if(dt>1)dt=1;
   if(st.demo&&!st.tDev){st.power=+$('dw').value;st.pT=wall;st.cad=st.power>0?88:0;st.cT=wall}
   if(wall-st.pT>3000)st.power=0;
   if(wall-st.cT>3000)st.cad=st.tDev||st.demo?0:null;
@@ -846,6 +856,7 @@ initMap();applyTheme();upStat();chips();segMode();
 {const s=load('vr_wo',null);if(s&&s.ev)try{loadWorkout(s.ev)}catch(e){}}
 pre();render();log('เปิดแอป · '+(navigator.bluetooth?'Bluetooth พร้อม':'ไม่มี Web Bluetooth'));
 if(!st.route&&!st.noRoute&&!load('vr_rt',null)&&!load('vr_gpx',null))setTimeout(()=>{if(!st.route&&!st.noRoute)openDrawer('route')},400);
+if(window.View3D)View3D.init({st,wo,cfg,say,log,eink});
 /* test hook (only with ?vrtest) */
 if(/vrtest/.test(location.search))window.vrTest={st,wo,cfg,newLap,hr(h,rr){const b=[0x10,h];rr.forEach(v=>{const u=Math.round(v*1.024);b.push(u&255,u>>8)});onHR({target:{value:new DataView(new Uint8Array(b).buffer)}})}};
 }

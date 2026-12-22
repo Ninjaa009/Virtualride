@@ -98,6 +98,7 @@ button.dng{color:var(--bad)}
 .chip.rec.auto{color:var(--warn);border-color:rgba(255,194,75,.4)}.chip.rec.auto::before{background:var(--warn);animation:none}
 @keyframes pulse{50%{opacity:.25}}
 .clock{font:500 15px var(--mono);min-width:72px;text-align:right}
+#open3d{color:var(--pwr);font-weight:600}:root[data-theme=eink] #open3d{display:none}
 @media(max-width:720px){.chips .chip:not(.rec){display:none}.route{display:none}.clock{flex:1}}
 </style>
 <div class="app" id="app">
@@ -109,6 +110,7 @@ button.dng{color:var(--bad)}
     <span class="chip rec" id="c-rec">REC</span>
   </div>
   <div class="clock" id="clock">0:00:00</div>
+  <button id="open3d" aria-label="เปิดมุมมอง 3D">3D</button>
   <button class="ib" id="lockBtn" aria-label="ล็อกหน้าจอ"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   <button class="ib" id="menuBtn" aria-label="ตั้งค่าและอุปกรณ์"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
@@ -452,6 +454,7 @@ button.dng{color:var(--bad)}
 
 <script src="core.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="app.js?v=ride-report3"></script>
+<script src="view3d.js?v=3d1"></script>
+<script src="app.js?v=3d1"></script>
 </body>
 </html>

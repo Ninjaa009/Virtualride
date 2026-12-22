@@ -1,0 +1,79 @@
+/* 3D view: a full-screen layer over the dashboard. It only reads ride state (position, speed, power, cadence)
+   and mirrors the dashboard's own read-outs, so recording, ERG/SIM and uploads never depend on it.
+   Nothing here is downloaded until the 3D button is tapped. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id),cl=(v,a,b)=>v<a?a:v>b?b:v;
+const CAM=['chase','pov','side','front','drone'],CN={chase:'หลัง',pov:'ตานักปั่น',side:'ข้าง',front:'หน้า',drone:'โดรน'},TN={morning:'เช้า',noon:'กลางวัน',evening:'เย็น'},PN={auto:'อัตโนมัติ',stand:'ยืนโยก',sit:'นั่ง'},QN={high:'สูง',medium:'กลาง',low:'ต่ำ'};
+const KEEP=/v3keep/.test(location.search);/* test hook: stay open on a software renderer */
+const PAIR=[[2.0,'#e8a13a','#101216',8],[2.4,'#3d8f5f','#f2f4f6',15],[2.8,'#b8432f','#f2f4f6',23]];
+let A=null,box=null,R=null,W=null,me=null,bots=[],route=null,scenic=false,busy=false,open=false,raf=0,last=0,t0=0,ac=0,an=0,slow=0,eased=0,d=0,v=0,mt=0,base=null;
+const cfg=Object.assign({cam:'chase',time:'morning',q:'',bots:false,tt:false,pose:'auto'},(()=>{try{return JSON.parse(localStorage.getItem('vr_3d'))||{}}catch(e){return{}}})());
+const save=()=>{try{localStorage.setItem('vr_3d',JSON.stringify(cfg))}catch(e){}};
+if(!QN[cfg.q])cfg.q=navigator.maxTouchPoints>1?(Math.min(screen.width,screen.height)<600?'low':'medium'):'high';
+
+/* scenery for rides without a route: an invented 8.7 km loop, never written to the file */
+function scenery(){const P=[[0,0],[400,-50],[850,40],[1250,-70],[1680,0],[2020,210],[2160,560],[2020,900],[1700,1060],[1350,1000],[1060,1110],[1130,1310],[1430,1330],[1590,1460],[1440,1620],[1140,1590],[980,1720],[1120,1880],[1000,2040],[720,1960],[520,1700],[300,1440],[40,1230],[-190,960],[-330,600],[-270,220]],n=P.length,xy=[];
+  for(let i=0;i<n;i++)for(let k=0;k<40;k++){const t=k/40,a=P[(i-1+n)%n],b=P[i],c=P[(i+1)%n],e=P[(i+2)%n],f=j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-e[j])*t*t+(3*b[j]-a[j]-3*c[j]+e[j])*t*t*t);xy.push([f(0),f(1)])}
+  xy.push(xy[0]);const k=111320*Math.cos(15.7*Math.PI/180),r=VR.buildRoute(xy.map(p=>({lat:15.7-p[1]/110574,lon:100.1+p[0]/k,ele:34})),'scenery');r.lakes=[[760,-440,1050,415],[-560,420,230,330]];return r}
+
+const CSS=`#v3{position:fixed;inset:0;z-index:15;background:#0b1014;color:#f1f5f8;overflow:hidden;font:15px/1.35 var(--sans)}#v3 canvas.gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#v3 .q{position:absolute;background:rgba(9,14,18,.68);border:1px solid rgba(255,255,255,.14);border-radius:6px}#v3 .n{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:500}#v3 .l{font:12px var(--mono);color:#b4c0ca}
+#v3 .pw{left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:220px;padding:8px 12px 10px}#v3 .pw .n.b{font-size:66px;line-height:.95;letter-spacing:-.04em}#v3 .b.on{color:#34e3a0}#v3 .b.lo{color:#4cc9f0}#v3 .b.hi{color:#ff6f86}
+#v3 .r3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}#v3 .r3 b{display:block;font-size:22px;line-height:1.15}
+#v3 .sg{left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);padding:7px 14px;display:grid;grid-template-columns:auto auto auto;gap:0 20px;text-align:center;max-width:calc(100% - 480px)}#v3 .sg .n{font-size:26px;line-height:1.15;white-space:nowrap}#v3 .sg .ti{grid-column:1/-1;font-size:13px;color:#dbe3e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#v3 .hot{color:#ffc24b}
+#v3 .gr{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:220px;padding:8px 12px 10px;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}#v3 .gr b{display:block;font-size:22px;line-height:1.15}
+#v3 .bt{left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 10px}#v3 .bt canvas{display:block;width:100%;height:40px;margin-bottom:7px}#v3 .cs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#v3 button{flex:none;min-height:44px;padding:0 13px;border-radius:5px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f1f5f8;font:13px var(--sans)}#v3 button.go{background:#f1f5f8;color:#0a0f13;font-weight:600;min-width:92px}#v3 button[aria-pressed=true]{background:#f1f5f8;color:#0a0f13}#v3 .sp{flex:1}
+#v3 .ld{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#0b1014;text-align:center;padding:20px}#v3 .ld i{display:block;width:220px;height:3px;background:#1d262d}#v3 .ld i b{display:block;height:100%;width:0;background:#4cc9f0}#v3 [hidden]{display:none!important}
+@media(max-width:1040px){#v3 .pw,#v3 .gr{width:186px}#v3 .pw .n.b{font-size:54px}#v3 .r3 b,#v3 .gr b{font-size:18px}#v3 .sg{max-width:calc(100% - 408px);gap:0 14px;padding:6px 10px}#v3 .sg .n{font-size:20px}}
+@media(max-width:820px){#v3 .pw,#v3 .gr{width:164px;padding:6px 10px 8px}#v3 .pw .n.b{font-size:46px}#v3 .r3 b,#v3 .gr b{font-size:17px}#v3 .l{font-size:12px}#v3 .sg{max-width:calc(100% - 360px);gap:0 12px}#v3 .sg .n{font-size:19px}}
+@media(max-width:700px){#v3 .sg{top:calc(150px + env(safe-area-inset-top));left:10px;right:10px;transform:none;max-width:none}}
+@media(max-height:480px){#v3 .bt canvas{display:none!important}}`;
+
+function dom(){const s=document.createElement('style');s.id='v3css';s.textContent=CSS;if(!$('v3css'))document.head.append(s);box=document.createElement('div');box.id='v3';box.setAttribute('role','region');box.setAttribute('aria-label','มุมมอง 3D');
+  box.innerHTML=`<section class="q pw"><span class="n b" id="v3pw">0</span> <span class="l">W</span><div class="l" id="v3tg"></div><div class="r3"><div><b class="n" id="v3hr" style="color:#ff8095">--</b><span class="l">bpm</span></div><div><b class="n" id="v3cad" style="color:#c9b1ff">--</b><span class="l">rpm</span></div><div><b class="n" id="v3a1" style="color:#34e3a0">--</b><span class="l">DFA α1</span></div></div></section>
+<section class="q sg" id="v3sg"><span class="ti" id="v3ti"></span><div><div class="n" id="v3left">0:00</div><span class="l">เหลือ</span></div><div><div class="n" id="v3stg" style="color:#ffc24b">—</div><span class="l">เป้า</span></div><div><div class="n" id="v3nx">—</div><span class="l">ถัดไป</span></div></section>
+<section class="q gr"><div><b class="n" id="v3spd">0</b><span class="l">km/h</span></div><div><b class="n" id="v3gr">0%</b><span class="l">ความชัน</span></div><div><b class="n" id="v3dist">0</b><span class="l">km</span></div><div><b class="n" id="v3time">0</b><span class="l">เวลาปั่น</span></div></section>
+<section class="q bt"><canvas id="v3pf"></canvas><div class="cs"><button class="go" id="v3go">START</button><button id="v3lap">LAP</button><button id="v3m">−5%</button><button id="v3p">+5%</button><button id="v3cam"></button><button id="v3ps"></button><button id="v3tt"></button><button id="v3t"></button><button id="v3q"></button><button id="v3bot">เพื่อนปั่น</button><span class="sp"></span><button id="v3x">กลับหน้าหลัก</button></div></section>
+<div class="ld" id="v3ld"><span id="v3lt">กำลังโหลด 3D</span><i><b id="v3lb"></b></i><button id="v3c">ยกเลิก</button></div>`;
+  document.body.append(box);const C=(a,f)=>$(a).addEventListener('click',f),fwd=id=>()=>{const b=$(id);if(b&&!b.disabled)b.click();mirror()};
+  C('v3go',fwd('go'));C('v3lap',fwd('lap'));C('v3m',fwd('wo-m'));C('v3p',fwd('wo-p'));C('v3x',()=>close());C('v3c',()=>close());
+  C('v3cam',()=>{cfg.cam=CAM[(CAM.indexOf(cfg.cam)+1)%CAM.length];W&&W.setCamera(cfg.cam);save();lab()});C('v3t',()=>{const k=Object.keys(TN);cfg.time=k[(k.indexOf(cfg.time)+1)%3];W&&W.setTime(cfg.time);save();lab()});
+  C('v3tt',()=>{cfg.tt=!cfg.tt;if(W&&me)me=W.swap(me,{tt:cfg.tt});save();lab()});C('v3ps',()=>{const k=Object.keys(PN);cfg.pose=k[(k.indexOf(cfg.pose)+1)%3];if(me)me.mode=cfg.pose;save();lab()});
+  C('v3bot',()=>{cfg.bots=!cfg.bots;save();lab();if(cfg.bots)group();else bots.forEach(b=>W.hide(b.r))});C('v3q',()=>{const k=Object.keys(QN);cfg.q=k[(k.indexOf(cfg.q)+1)%3];save();lab();rebuild('กำลังปรับความละเอียดภาพ')});lab()}
+function lab(){$('v3cam').textContent='กล้อง: '+CN[cfg.cam];$('v3ps').textContent='ท่า: '+PN[cfg.pose];$('v3tt').textContent='จักรยาน: '+(cfg.tt?'TT':'ถนน');$('v3t').textContent=TN[cfg.time];$('v3q').textContent='ภาพ: '+QN[cfg.q];$('v3bot').setAttribute('aria-pressed',cfg.bots)}
+const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('โหลดไฟล์ 3D ไม่ได้ เช็กอินเทอร์เน็ต'))};document.head.append(s)});
+const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
+
+async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
+  try{await loadJS('3d/world3d.js');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+    const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
+    await wait('กำลังสร้างโลกจากเส้นทาง');if(!open)return;build();$('v3ld').hidden=true;t0=last=performance.now();slow=ac=an=0;raf=requestAnimationFrame(frame);A.log('เปิดมุมมอง 3D · '+cfg.q)}
+  catch(e){A.log('3D: '+e.message);close('เปิด 3D ไม่ได้: '+e.message)}finally{busy=false}}
+const wait=t=>{$('v3lt').textContent=t;$('v3ld').hidden=false;return new Promise(r=>setTimeout(r,60))};
+function build(){if(W)W.dispose();route=A.st.route;scenic=!route;if(scenic)route=scenery();W=World3D.create(R,route,{time:cfg.time,quality:cfg.q,lakes:route.lakes});W.src=A.st.route;W.setCamera(cfg.cam);me=W.addRider({tt:cfg.tt,mode:cfg.pose,jersey:'#0f8fb3',accent:'#ffc24b',bike:'#e9edf0',helmet:'#f4f6f8',lat:-1.25});bots=[];d=pos();v=A.st.phys.v;if(cfg.bots)group();W.warm(d);profile();size();eased=0}
+async function rebuild(t){if(busy||!R)return;busy=true;cancelAnimationFrame(raf);await wait(t);try{if(open){build();$('v3ld').hidden=true;t0=last=performance.now();raf=requestAnimationFrame(frame)}}catch(e){close('สร้างฉากไม่สำเร็จ: '+e.message)}finally{busy=false}}
+function group(){if(!bots.length)bots=PAIR.map((b,i)=>({w:b[0],off:b[3],r:W.addRider({jersey:b[1],accent:b[2],bike:['#c33b2d','#1d2126','#2f6fb0'][i],helmet:i%2?'#1b1e23':'#f1f3f5',skin:['#c98d64','#b27a52','#d9a27a'][i],lat:[-.5,-2.2,-.6][i],lo:true}),ph:i*2.1}))}
+function size(){if(!W||!box)return;W.resize(innerWidth,innerHeight,box.querySelector('.bt').offsetHeight);profile()}
+addEventListener('resize',()=>{if(open)size()});
+
+const tooSlow=()=>close('เครื่องนี้แสดง 3D ไม่ทัน กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ');
+function frame(t){if(!open)return;raf=requestAnimationFrame(frame);const raw=(t-last)/1000;last=t;if(document.hidden||!W)return;if(A.st.route!==W.src){rebuild('กำลังสร้างโลกจากเส้นทางใหม่');return}
+  if($('modal').classList.contains('show'))return;
+  const dt=cl(raw,0,.1),s=A.st,on=s.running&&!s.auto,tv=on?s.phys.v:0;/* the ride advances 10 times a second: glide between those steps */v+=(tv-v)*Math.min(1,dt*6);const T=pos();d+=v*dt;let e=T-d;if(Math.abs(e)>25){d=T;W.warm(d);W.jump()}else d+=e*Math.min(1,dt*2.5);if(!W.loop)d=cl(d,0,route.total-.5);
+  const P=on?s.power:0,c=P>5?(s.cad||80):0,L=[{r:me,d,v,cad:c,eff:P/A.cfg.ftp}];
+  if(cfg.bots)bots.forEach(b=>{/* companions hold a loose group, they do not affect speed */const o=b.off+3*Math.sin(t*.00011+b.ph);let q=d+o;q=W.loop?(q+route.total)%route.total:cl(q,0,route.total-1);L.push({r:b.r,d:q,v,cad:v>1?c||84:0,eff:b.w/2.6})});
+  W.update(dt,L);mt+=raw;if(mt>.2){mt=0;mirror()}
+  /* step quality down when slow; give up rather than starve the trainer link */if(t-t0<5000||KEEP)return;/* first seconds are shader compilation */if(raw<1){ac+=raw;an++}else if(++slow>6){tooSlow();return}if(ac>3){const f=an/ac;box.dataset.fps=Math.round(f);if(f<25&&eased<4){eased++;W.ease()}else if(f<10){if(++slow>3){tooSlow();return}}else slow=0;ac=an=0}}
+
+const tx=(a,b)=>{const e=$(a),q=typeof b==='string'?b:$(b[0]).textContent;if(e.textContent!==q)e.textContent=q};
+function mirror(){if(!box||!$('v3pw'))return;const s=A.st,w=A.wo;tx('v3pw',['m-pw']);$('v3pw').className='n b '+$('m-pw').className;tx('v3hr',['m-hr']);tx('v3cad',['m-cad']);tx('v3a1',['m-a1']);tx('v3spd',['m-spd']);tx('v3dist',['m-dist']);tx('v3time',['m-time']);tx('v3gr',['m-grade']);tx('v3tg',$('m-ftp').textContent+' FTP');tx('v3go',['go']);$('v3lap').disabled=$('lap').disabled;
+  const wo=!!w.segs.length;$('v3sg').hidden=!wo;$('v3m').hidden=$('v3p').hidden=!wo;if(wo){tx('v3ti',$('seg-title').textContent+' · '+$('seg-sub').textContent);tx('v3left',['seg-left']);$('v3left').classList.toggle('hot',$('seg-left').classList.contains('hot'));tx('v3stg',['seg-tgt']);tx('v3nx',['seg-next'])}mark()}
+const col=g=>g<-.015?'#3c7f9c':g<.015?'#5f6d78':g<.035?'#6fae5a':g<.06?'#e0b040':g<.085?'#ee7f38':'#e8455a';
+function profile(){const c=$('v3pf');if(!c)return;c.hidden=scenic;if(scenic)return;const r=c.getBoundingClientRect(),k=Math.min(2,devicePixelRatio||1),w=c.width=Math.max(2,r.width*k|0),h=c.height=Math.max(2,r.height*k|0);base=document.createElement('canvas');base.width=w;base.height=h;const x=base.getContext('2d'),N=Math.max(40,w/(3*k)|0),e=[];let lo=1e9,hi=-1e9;for(let i=0;i<=N;i++){const q=VR.at(route,route.total*i/N).ele;e.push(q);lo=Math.min(lo,q);hi=Math.max(hi,q)}const Y=q=>h-3*k-(h-12*k)*(q-lo)/Math.max(40,hi-lo);
+  for(let i=0;i<N;i++){x.fillStyle=col(VR.grade(route,route.total*(i+.5)/N));x.beginPath();x.moveTo(w*i/N,h);x.lineTo(w*i/N,Y(e[i]));x.lineTo(w*(i+1)/N+.7,Y(e[i+1]));x.lineTo(w*(i+1)/N+.7,h);x.fill()}base.Y=q=>Y(VR.at(route,q).ele);mark()}
+function mark(){if(scenic||!base)return;const c=$('v3pf'),x=c.getContext('2d'),k=Math.min(2,devicePixelRatio||1),q=d/route.total*c.width;x.clearRect(0,0,c.width,c.height);x.globalAlpha=.42;x.drawImage(base,0,0);x.globalAlpha=1;x.save();x.beginPath();x.rect(0,0,q,c.height);x.clip();x.drawImage(base,0,0);x.restore();x.fillStyle='#fff';x.beginPath();x.arc(cl(q,5*k,c.width-5*k),Math.max(5*k,base.Y(d)),4.5*k,0,7);x.fill()}
+function close(msg){if(!open)return;open=false;cancelAnimationFrame(raf);try{if(W)W.dispose();if(R){R.dispose();R.forceContextLoss()}}catch(e){}W=R=me=null;bots=[];route=base=null;if(box)box.remove();box=null;document.body.style.overflow='';if(msg)A.say(msg,6000);dispatchEvent(new Event('resize'))}
+window.View3D={init(a){A=a;const b=$('open3d');if(b)b.addEventListener('click',show)},show,close,get state(){return{open,busy,d,v,scenic,fps:box&&box.dataset.fps,W,R}}};
+})();

@@ -1,0 +1,7 @@
+{
+  "name": "virtualride-3d",
+  "private": true,
+  "scripts": { "build": "esbuild src/world3d.js --bundle --format=iife --minify --outfile=world3d.js" },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
