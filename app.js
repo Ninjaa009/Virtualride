@@ -875,7 +875,12 @@ initMap();applyTheme();upStat();chips();segMode();
 {const s=load('vr_wo',null);if(s&&s.ev)try{loadWorkout(s.ev)}catch(e){}}
 pre();render();log('เปิดแอป · '+(navigator.bluetooth?'Bluetooth พร้อม':'ไม่มี Web Bluetooth'));
 if(!st.route&&!st.noRoute&&!load('vr_rt',null)&&!load('vr_gpx',null))setTimeout(()=>{if(!st.route&&!st.noRoute)openDrawer('route')},400);
-if(window.View3D)View3D.init({st,wo,cfg,say,log,eink});
+/* the plan as the 3D view shows it: which step, what is asked now, what comes next */
+const segW=g=>{if(!g||g.a==null)return'ตาม HR / RPE';const a=Math.round(g.a*wo.int/100),b=Math.round(g.b*wo.int/100);return a===b?a+' W':a+' → '+b+' W'};
+const segN=g=>g.t||(g.a!=null?Math.round((g.a+g.b)/2/cfg.ftp*100)+'% FTP':'ปั่นอิสระ');
+function planNow(){if(!wo.segs.length)return null;const c=woAt(wo.t),n=wo.segs.length;if(!c)return{done:true,n,name:wo.name};const x=wo.segs[c.i+1];
+  return{i:c.i,n,f:c.f,name:wo.name,step:segN(c.seg),left:c.left,time:ms(c.left),w:c.seg.a!=null?Math.round((c.seg.a+(c.seg.b-c.seg.a)*c.f)*wo.int/100)+' W':'ตาม HR',next:x?{step:segN(x),w:segW(x),time:ms(x.d)}:null}}
+if(window.View3D)View3D.init({st,wo,cfg,say,log,eink,plan:planNow});
 /* test hook (only with ?vrtest) */
 if(/vrtest/.test(location.search))window.vrTest={st,wo,cfg,newLap,hr(h,rr){const b=[0x10,h];rr.forEach(v=>{const u=Math.round(v*1.024);b.push(u&255,u>>8)});onHR({target:{value:new DataView(new Uint8Array(b).buffer)}})}};
 }

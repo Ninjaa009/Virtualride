@@ -225,14 +225,31 @@ export function create(renderer,src,opt){opt=opt||{};const A=AS,vr=VR();let Q=Ob
 
   /* ---- camera ---- */
   const cp=V(),ct=V(),wp=V(),wt=V();let mode='chase',snap=true,orb=0,vo=0;
+  /* Drone: circles in road coordinates (along the road / to the side), so it bends with the road.
+     Six times a second it looks at the crowns between itself and the rider, now and over the next seconds,
+     and picks how wide and how high to fly; over the road itself nothing grows, so a clear line always exists nearby. */
+  const dr={w:2.4,k:1,h:0,tk:1,th:0,sp:1,t:0,near:[]},DV=V(),CROWN=[[.42,.50],[.34,.36],[.14,.30],[0,.2],[.72,.95]];/* where a crown starts, share of the full radius that is dense */
+  const DK=[1,.72,.46,.22,0],DH=[0,2.5,5.5,9];
+  function dpos(d,w,k,h,y0,out){const c=Math.cos(w),q=at(d+c*17),l=Math.sin(w)*14*k;return out.set(q.x-q.tz*l,Math.max(q.y,y0)+5.6+2*Math.sin(w*1.7)+h,q.z+q.tx*l)}
+  function gather(x,z,R){const L=[],R2=R*R;for(const c of chunks.values()){if(!c.trees||Math.abs((c.cx+.5)*CS-x)>CS/2+R||Math.abs((c.cz+.5)*CS-z)>CS/2+R)continue;for(const t of c.trees){const dx=t[0]-x,dz=t[2]-z;if(t[3]===3||dx*dx+dz*dz>R2)continue;const g=FL[KIND[t[3]]].lod[0],b=CROWN[t[3]],H=g.H*t[5];L.push([t[0],t[1]+H*(1+b[0])/2,t[2],Math.max(1.6,g.W*t[5]*(b[1]+.45))+.5,H*(1-b[0])/2+.7])}
+      if(c.extra)for(const q of c.extra)if(q.position)L.push([q.position.x,q.position.y+3,q.position.z,7,5])}return L}
+  /* does the line from the camera to the rider, or the space around the camera, touch a crown? */
+  function blocked(L,p,x,y,z){let hit=0;const dx=x-p.x,dy=y-p.y,dz=z-p.z;for(const o of L){const ax=(p.x-o[0])/o[3],ay=(p.y-o[1])/o[4],az=(p.z-o[2])/o[3],bx=dx/o[3],by=dy/o[4],bz=dz/o[3],u=cl(-(ax*bx+ay*by+az*bz)/(bx*bx+by*by+bz*bz),0,1),ex=ax+bx*u,ey=ay+by*u,ez=az+bz*u;if(ex*ex+ey*ey+ez*ez<1)hit++}
+    for(let i=0;i<3;i++){const u=i*.3;if(terrain(p.x+dx*u,p.z+dz*u)+.4>p.y+dy*u)hit++}return hit}
+  function drone(d,v,dt,lat,x,y,z){dr.t-=dt;dr.w+=dt*.1*dr.sp;if(snap){dr.w=2.4;dr.k=dr.tk;dr.h=dr.th}
+    if(snap||dr.t<=0){dr.t=.17;const T=[0,1.2,2.6,4.2],L=gather(x,z,34+v*4.4),R=T.map(t=>{const p=at(d+v*t);return[p.x-p.tz*lat,p.y,p.z+p.tx*lat]});let best=1e9;
+      const cost=(k,h)=>{let c=(1-k)*.9+h*.07+Math.abs(k-dr.tk)*.35+Math.abs(h-dr.th)*.04;for(let i=0;i<4&&c<best;i++)c+=blocked(L,dpos(d+v*T[i],dr.w+T[i]*.1,k,h,R[i][1],DV),R[i][0],R[i][1]+1.1,R[i][2])?[6,5,3.5,2][i]:0;return c};
+      const k0=dr.tk,h0=dr.th;let bk=k0,bh=h0;best=cost(k0,h0);for(const k of DK)for(const h of DH){const c=cost(k,h);if(c<best-1e-6){best=c;bk=k;bh=h}}dr.tk=bk;dr.th=bh;dr.sp=best>5?4:1;if(snap){dr.k=bk;dr.h=bh}}
+    /* quick to get out of the way, slow to swing wide again */
+    dr.k+=(dr.tk-dr.k)*(1-Math.exp(-dt*(dr.tk<dr.k?1.7:.5)));dr.h+=(dr.th-dr.h)*(1-Math.exp(-dt*(dr.th>dr.h?1.5:.5)));dpos(d,dr.w,dr.k,dr.h,y,wp)}
   function camera(d,v,dt,r){const p=at(d),x=p.x-p.tz*r.lat,y=p.y,z=p.z+p.tx*r.lat,tx=p.tx,tz=p.tz,a=at(d+14),ax=a.x,ay=a.y,az=a.z;orb+=dt;
     if(mode==='chase'){const nr=cl((1.3-cam.aspect)*1.4,0,1),bk=lerp(4.0,5.6,nr),sd=lerp(.85,.25,nr);wp.set(x-tx*bk-tz*sd,y+1.82+.35*nr,z-tz*bk+tx*sd);wt.set(lerp(lerp(x+tx*6,ax,.6),x+tx*6,nr*.8),lerp(y,ay,.45)+1.12,lerp(lerp(z+tz*6,az,.6),z+tz*6,nr*.8))}else if(mode==='side'){wp.set(x+tx*1.5+tz*3.3,y+1.05,z+tz*1.5-tx*3.3);wt.set(x+tx*.05,y+.92,z+tz*.05)}else if(mode==='front'){wp.set(x+tx*4.4-tz*1.3,y+1.2,z+tz*4.4+tx*1.3);wt.set(x-tx*2,y+1.02,z-tz*2)}
-    else if(mode==='drone'){const w=orb*.1+2.4,R=17;wp.set(x+Math.cos(w)*R,y+6.5+2.5*Math.sin(orb*.17),z+Math.sin(w)*R);wt.set(x+tx*3,y+2.4,z+tz*3)}else{wp.set(x+tx*.26,y+1.60,z+tz*.26);wt.set(lerp(x+tx*9,ax,.5),lerp(y,ay,.7)+.95,lerp(z+tz*9,az,.5))}
+    else if(mode==='drone'){drone(d,v,dt,r.lat,x,y,z);wt.set(x+tx*3,y+2.4-.05*dr.h,z+tz*3)}else{wp.set(x+tx*.26,y+1.60,z+tz*.26);wt.set(lerp(x+tx*9,ax,.5),lerp(y,ay,.7)+.95,lerp(z+tz*9,az,.5))}
     const h=mode==='pov'?-1e9:heightAt(wp.x,wp.z)+.9;if(wp.y<h)wp.y=h;if(wp.y<WL+.6)wp.y=WL+.6;const f=snap?1:1-Math.exp(-dt*(mode==='pov'?30:mode==='drone'?3:9)),f2=snap?1:1-Math.exp(-dt*(mode==='pov'?9:7));if(!snap&&mode!=='pov'){cp.x+=tx*v*dt;cp.z+=tz*v*dt;ct.x+=tx*v*dt;ct.z+=tz*v*dt}cp.lerp(wp,f);ct.lerp(wt,f2);snap=false;cam.position.copy(cp);
     /* road buzz grows with speed */const q=v*.00016;cam.position.y+=q*(noise(U.uT.value*13,3)-.5)*6;cam.position.x+=q*(noise(U.uT.value*11,8)-.5)*4;cam.lookAt(ct);const fv=(mode==='pov'?68:mode==='chase'?54:mode==='side'?50:mode==='front'?44:46)+cl((v-9)*.7,-3,9);if(Math.abs(fv-cam.fov)>.05){cam.fov=fv;cam.updateProjectionMatrix();csm.updateFrustums()}if(mode==='pov')cam.rotateZ(r.lean*.35)}
   let W=2,Hh=2,B=0;function resize(w,h,b){W=w||W;Hh=h||Hh;B=b==null?B:b;const pr=Math.min(globalThis.devicePixelRatio||1,Q.pr)*(Q.scale||1);renderer.setPixelRatio(pr);renderer.setSize(W,Hh,false);cam.aspect=W/Hh;cam.setViewOffset(W,Hh,0,B*.58,W,Hh);cam.updateProjectionMatrix();const s=renderer.getDrawingBufferSize(new T.Vector2());compose(s.x,s.y);csm.updateFrustums()}
   regTree(scene,'sc');setTime(opt.time||'morning');
-  return{loop,climbs,riders,addRider,swap,setTime,heightAt,at,scene,cam,X,Z,E,n,csm,Q,renderer,setCamera(m){mode=m;snap=true;orb=0},jump(){snap=true},warm(d){const p=at(d);const x=p.x,z=p.z;stream(x,z,d,true)},resize,hide(r){r.g.visible=r.cs.visible=false},
+  return{loop,climbs,riders,pool,dr,addRider,swap,setTime,heightAt,at,scene,cam,X,Z,E,n,csm,Q,renderer,setCamera(m){mode=m;snap=true;orb=0},jump(){snap=true},warm(d){const p=at(d);const x=p.x,z=p.z;stream(x,z,d,true)},resize,hide(r){r.g.visible=r.cs.visible=false},
     /* step quality down without rebuilding the world */ease(){Q.scale=(Q.scale||1)*.85;if(Q.scale<.62){Q.scale=.62;Q.ms=0;Q.bloom=false;Q.l0=Math.min(Q.l0,14);Q.l1=Math.min(Q.l1,70);lastF=[1e9,1e9]}resize()},
     update(dt,list){U.uT.value+=dt;const me=list[0];list.forEach(q=>placeRider(q.r,q.d,q.v,q.cad,q.eff,dt));camera(me.d,me.v,dt,me.r);me.r.g.visible=mode!=='pov';const p=me.r.g.position;stream(p.x,p.z,me.d,false);
       list.forEach((q,i)=>{if(i){const d2=cam.position.distanceToSquared(q.r.g.position),sh=d2<1600;q.r.g.visible=q.on!==false&&d2>6;q.r.cs.visible=q.r.g.visible;if(q.r.sh!==sh){q.r.sh=sh;q.r.g.traverse(m=>{if(m.isMesh)m.castShadow=sh})}}if(q.r.tag){const ds=cam.position.distanceTo(q.r.g.position),s=cl(ds/11,.8,3.4);q.r.tag.scale.set(.64*s,.2*s,1);q.r.tag.position.y=1.86+.16*s;q.r.tag.material.opacity=cl((75-ds)/30,0,1)*cl((ds-1.5)/1.5,0,1)}});
