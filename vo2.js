@@ -101,24 +101,40 @@ const VO2=(()=>{
   /* fill from intervals.icu. get(path) returns parsed JSON for https://intervals.icu/api/v1/<path>. The key stays with the caller. */
   const kind=t=>/ride|cycl/i.test(t||'')?'bike':/run/i.test(t||'')?'run':null;
   const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  async function setup(get){                    // HRmax and resting HR from what was really recorded in the last 15 months
-    const now=new Date(),old=new Date(now-456*864e5),got={};
-    const A=await get(`athlete/0/activities?oldest=${ymd(old)}&newest=${ymd(now)}`);
-    for(const s of ['bike','run']){const m=A.filter(a=>kind(a.type)===s&&a.max_heartrate>100&&a.max_heartrate<215&&(a.moving_time||0)>=600).map(a=>a.max_heartrate).sort((a,b)=>b-a);
-      /* one lone spike is usually the strap, so the top value needs company within 4 bpm */
-      const i=m.findIndex((x,k)=>k+1<m.length&&x-m[k+1]<=4);if(i>=0)got[s]=m[i]}
-    try{const W=await get(`athlete/0/wellness?oldest=${ymd(new Date(now-120*864e5))}&newest=${ymd(now)}`),r=W.map(x=>x.restingHR).filter(x=>x>25&&x<100).sort((a,b)=>a-b);if(r.length)got.rest=r[r.length>>1]}catch(e){}
-    const w=A.map(a=>a.icu_weight).find(x=>x>30);if(w)got.kg=+(+w).toFixed(1);
-    return{got,A}}
-  async function backfill(get,o){                // o = {days, kg, A, step(done,total,text), stop()}
-    const now=new Date(),have=new Set(list().map(e=>e.id)),A=o.A||await get(`athlete/0/activities?oldest=${ymd(new Date(now-o.days*864e5))}&newest=${ymd(now)}`);
+  /* HRmax and weight come from the intervals.icu sport settings, resting HR is the median of a year of wellness.
+     The median is on purpose: a new watch can move resting HR by 15 bpm overnight, and that must not bend the whole curve. */
+  async function remote(get){
+    const now=new Date(),got={},j=await get('athlete/0')||{};
+    for(const s of ['bike','run']){const x=(j.sportSettings||[]).find(x=>(x.types||[]).some(t=>kind(t)===s));if(x&&x.max_hr>=130&&x.max_hr<=220)got[s]=x.max_hr}
+    const w=j.icu_weight||j.weight;if(w>30)got.kg=+(+w).toFixed(1);
+    try{const W=await get(`athlete/0/wellness?oldest=${ymd(new Date(now-365*864e5))}&newest=${ymd(now)}`),r=W.map(x=>x.restingHR).filter(x=>x>25&&x<100).sort((a,b)=>a-b);if(r.length)got.rest=r[r.length>>1]}catch(e){}
+    if(!got.bike||!got.run||!got.kg){              // not set there: the highest rate really recorded in the last 15 months
+      const A=await get(`athlete/0/activities?oldest=${ymd(new Date(now-456*864e5))}&newest=${ymd(now)}`);
+      for(const s of ['bike','run']){if(got[s])continue;const m=A.filter(a=>kind(a.type)===s&&a.max_heartrate>100&&a.max_heartrate<215&&(a.moving_time||0)>=600).map(a=>a.max_heartrate).sort((a,b)=>b-a);
+        /* one lone spike is usually the strap, so the top value needs company within 4 bpm */
+        const i=m.findIndex((x,k)=>k+1<m.length&&x-m[k+1]<=4);if(i>=0)got[s]=m[i]}
+      const q=A.map(a=>a.icu_weight).find(x=>x>30);if(!got.kg&&q)got.kg=+(+q).toFixed(1)}
+    return got}
+  /* values typed in the app are marked as own and win until the person goes back to intervals.icu */
+  function own(o){const c=cfg();return setCfg(Object.assign({},o,{own:Object.assign({},c.own,...Object.keys(o).map(k=>({[k]:true})))}))}
+  /* one update: settings, then only what is new since the last one. o = {days, kg(), local(), step, stop} */
+  const SYNC='vo2_sync',sync0=()=>rd(SYNC,{at:0,from:null}),covers=(m,days)=>m.from!=null&&m.from<=Date.now()-days*864e5+2*864e5;
+  async function sync(get,o){
+    const got=await remote(get),c=cfg(),n={};for(const k in got)if(!(c.own&&c.own[k]))n[k]=got[k];if(!n.kg&&!c.kg)n.kg=o.kg();setCfg(n);
+    if(o.local)await o.local();
+    const now=Date.now(),m=sync0(),cov=covers(m,o.days),start=now-o.days*864e5,since=cov?Math.max(start,m.at-14*864e5):start;   // two weeks back catches late uploads
+    const r=await backfill(get,Object.assign({},o,{days:(now-since)/864e5,kg:cfg().kg}));
+    if(!(o.stop&&o.stop())&&!r.bad)wr(SYNC,{at:now,from:cov?m.from:start});
+    return r}
+  async function backfill(get,o){                // o = {days, kg, step(done,total,text), stop()}
+    const now=new Date(),have=new Set(list().map(e=>e.id)),A=await get(`athlete/0/activities?oldest=${ymd(new Date(now-o.days*864e5))}&newest=${ymd(now)}`);
     const from=now-o.days*864e5,seen=rd('vo2_skip',{x:[]}).x,sk=new Set(seen);
     const todo=A.filter(a=>kind(a.type)&&a.average_heartrate>0&&(a.moving_time||0)>=900&&+new Date(a.start_date||a.start_date_local)>=from&&!have.has(a.id)&&!sk.has(a.id)&&(kind(a.type)==='run'||a.icu_average_watts>0||a.icu_weighted_avg_watts>0));
     let n=0,ok=0,bad=0;
     for(const a of todo){if(o.stop&&o.stop())break;if(o.step)o.step(n,todo.length,a.name||'');n++;
       const at=+new Date(a.start_date||a.start_date_local);if(list().some(x=>over(x,{sport:kind(a.type),at,dur:(a.elapsed_time||a.moving_time)*1000})))continue;   // same session from another device
       try{const S=await get(`activity/${encodeURIComponent(a.id)}/streams.json?types=time,watts,heartrate,velocity_smooth,grade_smooth`),g=k=>{const s=S.find(x=>x.type===k);return s&&s.data};
-        const t=g('time'),hr=g('heartrate');if(!t||!hr){sk.add(a.id);continue}
+        const t=g('time'),hr=g('heartrate');if(!t||!hr){if(Date.now()-at>2*864e5)sk.add(a.id);continue}
         const s=kind(a.type),gr=g('grade_smooth'),r=session({t,hr,w:g('watts'),v:s==='run'?g('velocity_smooth'):null,g:gr&&gr.map(x=>(x||0)/100)},{id:a.id,sport:s,at,kg:a.icu_weight>30?+(+a.icu_weight).toFixed(1):o.kg,src:'icu',name:a.name});
         if(r.e){add(r.e);ok++}else sk.add(a.id)}
       catch(e){bad++;if(bad>=3&&!ok)throw e}}
@@ -149,7 +165,8 @@ const VO2=(()=>{
     return`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="แนวโน้ม VO2max">${s}</svg>`}
 
   /* ---------- panel shared by both apps ----------
-     o = {get, kg(), pal(), nokey: text or null (function), days, changed()} */
+     o = {get, kg(), pal(), nokey(): text or null, local(): add sessions saved on this device}.
+     Opening the panel updates it from intervals.icu by itself, at most every 10 minutes; what is stored here shows at once */
   const CSS=`.vo2{display:grid;gap:12px;--vl:var(--line,var(--ln));--vd:var(--dim2,var(--mu,var(--dim)))}
 .vo2 .vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--vl);border:1px solid var(--vl);border-radius:8px;overflow:hidden}
 .vo2 .vs>div{background:var(--panel,var(--p));padding:10px 12px;display:grid;gap:2px;align-content:start}
@@ -170,7 +187,8 @@ const VO2=(()=>{
   function panel(root,o){
     if(!document.getElementById('vo2css')){const e=document.createElement('style');e.id='vo2css';e.textContent=CSS;document.head.append(e)}
     const ui=root._v||(root._v={days:180,busy:false,msg:'',warn:false,open:{}}),c=cfg(),L=list();
-    const need=!ready('bike',c)&&!ready('run',c),nk=o.nokey&&o.nokey(),fmtD=t=>new Date(t).toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+    const need=!ready('bike',c)&&!ready('run',c),nk=o.nokey&&o.nokey(),fmtD=t=>new Date(t).toLocaleDateString('th-TH',{day:'numeric',month:'short'}),m0=sync0(),mine=Object.keys(c.own||{}).length>0;
+    const when=t=>{const d=new Date(t),h=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return d.toDateString()===new Date().toDateString()?h:fmtD(t)+' '+h};
     const stat=s=>{const T=trend(s,c,L),z=T[T.length-1];return`<div><small>${NAME[s]}</small><b>${z?z.v.toFixed(1):'–'}<i>${z?'±'+(1.64*z.sd).toFixed(1):''}</i></b><small>${z?chgText(T):ready(s,c)?'ยังไม่มีเซสชันที่ประเมินได้':'ยังไม่ได้ตั้ง HRmax'}</small></div>`};
     const hot=['bike','run'].map(s=>{const m=Math.max(0,...L.filter(e=>e.sport===s&&e.at>Date.now()-90*864e5).map(e=>e.hm||0));return c[s]&&m>c[s]+1?{s,m}:null}).filter(Boolean);
     const rows=L.map(e=>({e,r:value(e,c)})).filter(x=>x.r.v!=null).slice(-10).reverse();
@@ -179,12 +197,13 @@ const VO2=(()=>{
     root.innerHTML=`<div class="vs">${stat('bike')}${stat('run')}</div><p>ml/kg/min · ค่าประมาณจาก HR เทียบกับ Power</p>
       <div class="vc"></div>
       <div class="vr">${[[90,'3 เดือน'],[180,'6 เดือน'],[365,'1 ปี']].map(([d,t])=>`<button type="button" data-d="${d}" aria-pressed="${ui.days===d}">${t}</button>`).join('')}
-        <button type="button" data-a="fill">${ui.busy?'หยุด':need?'ตั้งค่าและดึงประวัติ':'ดึงประวัติจาก intervals.icu'}</button></div>
-      <p class="vm${ui.warn?' vw':''}" role="status">${esc(ui.msg||(nk&&need?nk:need?'ครั้งแรก: แอปจะหา HRmax ที่เคยทำได้จริงกับ HR พัก จาก intervals.icu แล้วคำนวณย้อนหลังให้':''))}</p>
+        <button type="button" data-a="fill">${ui.busy?'หยุด':'อัปเดตจาก intervals.icu'}</button></div>
+      <p class="vm${ui.warn?' vw':''}" role="status">${esc(ui.msg||nk||(m0.at?'อัปเดตล่าสุด '+when(m0.at):''))}</p>
       ${hot.map(h=>`<div class="vr"><p class="vw">HR ${NAME[h.s]}เคยขึ้นถึง ${h.m} สูงกว่า HRmax ที่ตั้งไว้ (${c[h.s]})</p><button type="button" data-h="${h.s}" data-m="${h.m}">ใช้ ${h.m}</button></div>`).join('')}
       <details data-k="set" ${need||ui.open.set?'open':''}><summary>HRmax · HR พัก · น้ำหนัก</summary>
         <div class="vf fl">${[['bike','HRmax ปั่น'],['run','HRmax วิ่ง'],['rest','HR พัก'],['kg','น้ำหนัก (kg)']].map(([k,t])=>`<label>${t}<input type="number" inputmode="decimal" data-c="${k}" value="${c[k]??''}"></label>`).join('')}</div>
-        <div class="vr"><button type="button" data-a="find">หาจากประวัติ intervals.icu</button></div>
+        ${mine?'<div class="vr"><button type="button" data-a="icu">กลับไปใช้ค่าจาก intervals.icu</button></div>':''}
+        <p>${mine?'มีค่าที่แก้เองในเครื่องนี้ เครื่องอื่นจะไม่เห็นค่านี้':'อ่านจาก intervals.icu แก้ที่นั่นแล้วทุกเครื่องได้ค่าเดียวกัน'} · HR พักใช้ค่ากลางของ 1 ปี</p>
         <p>HRmax ผิด 5 bpm ทำให้ทั้งเส้นเลื่อนราว 1–2 หน่วย แต่รูปแนวโน้มแทบไม่เปลี่ยน · แก้แล้วคำนวณย้อนหลังใหม่ทั้งหมด · น้ำหนักใหม่ใช้กับเซสชันถัดไป</p></details>
       ${rows.length?`<details data-k="rows" ${ui.open.rows?'open':''}><summary>เซสชันล่าสุด</summary><div class="vtb"><table><tr><th>วันที่</th><th>VO₂max</th><th>ความมั่นใจ</th><th>%HRR</th><th>ช่วงที่ใช้</th></tr>${rows.map(({e,r})=>`<tr><td>${fmtD(e.at)} · ${NAME[e.sport]}</td><td>${r.v.toFixed(1)}</td><td>${r.q}</td><td>${Math.round(r.f*100)}</td><td>${r.n*2} นาที</td></tr>`).join('')}</table></div></details>`:''}
       <details data-k="how" ${ui.open.how?'open':''}><summary>ค่านี้คิดอย่างไร</summary><p>ตัดเซสชันเป็นช่วงละ 2 นาที ใช้เฉพาะช่วงที่กำลังนิ่งและ HR ไม่ได้ค้างจากช่วงหนัก แปลง Power เป็นออกซิเจนที่ใช้ แล้วต่อไปถึง HRmax จุดคือค่าของแต่ละเซสชัน เส้นคือแนวโน้ม แถบคือช่วงความไม่แน่นอน 90%</p><p>ไม่ใช่ค่าจากห้องแล็บ ตัวเลขอาจเพี้ยนได้หลายหน่วย ความร้อน การนอน และคาเฟอีนทำให้แต่ละวันแกว่ง ให้ดูทิศทางของเส้นมากกว่าจุดเดียว</p></details>`;
@@ -193,24 +212,26 @@ const VO2=(()=>{
     const again=()=>panel(root,o),say=(t,w)=>{ui.msg=t;ui.warn=!!w;const m=root.querySelector('.vm');if(m){m.textContent=t;m.classList.toggle('vw',!!w)}};
     root.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{ui.open[d.dataset.k]=d.open});
     root.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ui.days=+b.dataset.d;again()});
-    root.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{setCfg({[b.dataset.h]:+b.dataset.m});again()});
+    root.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{own({[b.dataset.h]:+b.dataset.m});ui.open.set=true;again()});
     root.querySelectorAll('[data-c]').forEach(i=>i.onchange=()=>{const v=parseFloat(i.value),k=i.dataset.c,lim={bike:[130,220],run:[130,220],rest:[25,100],kg:[30,200]}[k];
-      if(v>=lim[0]&&v<=lim[1])setCfg({[k]:v});ui.open.set=true;ui.msg='';if(o.changed)o.changed(k,v);again()});
-    const run=async(all)=>{
-      if(ui.busy){ui.stop=true;return}if(nk){say(nk,true);return}
-      ui.busy=true;ui.stop=false;ui.msg='กำลังอ่านรายการกิจกรรม…';ui.warn=false;again();
-      try{let A=null;const c0=cfg();
-        if(all||!ready('bike',c0)||!ready('run',c0)||!c0.kg){const S=await setup(o.get),n={};A=S.A;for(const k in S.got)if(all||c0[k]==null)n[k]=S.got[k];if(!n.kg&&!c0.kg)n.kg=o.kg();setCfg(n);if(o.changed&&n.kg)o.changed('kg',n.kg)}
-        if(all){const q=cfg();ui.msg=`HRmax ปั่น ${q.bike??'–'} · วิ่ง ${q.run??'–'} · HR พัก ${q.rest??'–'}`;ui.open.set=true}
-        else{const r=await backfill(o.get,{days:ui.days,kg:cfg().kg||o.kg(),A,stop:()=>ui.stop,step:(i,n,t)=>{say(`${i}/${n} ${t}`)}});
-          ui.msg=(ui.stop?'หยุดแล้ว · ':'')+(r.ok?`เพิ่ม ${r.ok} เซสชัน`:'ไม่มีเซสชันใหม่ที่ประเมินได้')+(r.bad?` · อ่านไม่ได้ ${r.bad}`:'')}
-      }catch(e){ui.msg='ดึงไม่ได้: '+(e&&e.message||e);ui.warn=true}
-      ui.busy=false;panel(root,o)};
-    root.querySelector('[data-a=fill]').onclick=()=>run(false);root.querySelector('[data-a=find]').onclick=()=>run(true)}
+      if(v>=lim[0]&&v<=lim[1])own({[k]:v});ui.open.set=true;ui.msg='';again()});
+    const typing=()=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&root.contains(a)?a:null};
+    const run=async auto=>{
+      if(ui.busy){if(!auto)ui.stop=true;return}if(nk){if(!auto)say(nk,true);return}
+      ui.busy=true;ui.stop=false;ui.tried=Date.now();ui.triedDays=ui.days;root.querySelector('[data-a=fill]').textContent='หยุด';say('กำลังอัปเดตจาก intervals.icu…');
+      try{const r=await sync(o.get,{days:ui.days,kg:o.kg,local:o.local,stop:()=>ui.stop,step:(i,n,t)=>{if(n)say(`กำลังอ่าน ${Math.min(i+1,n)}/${n} ${t}`)}});
+        ui.msg=(ui.stop?'หยุดแล้ว':'อัปเดตแล้ว '+when(Date.now()))+(r.ok?` · เพิ่ม ${r.ok} เซสชัน`:'')+(r.bad?` · อ่านไม่ได้ ${r.bad}`:'');ui.warn=!!r.bad
+      }catch(e){const t=e&&e.message||String(e),net=(typeof navigator!=='undefined'&&navigator.onLine===false)||/fetch|load failed|network|เชื่อมต่อ/i.test(t);
+        ui.msg=net?'ต่อ intervals.icu ไม่ได้ · แสดงข้อมูลที่เก็บไว้ในเครื่อง':'อัปเดตไม่ได้: '+t;ui.warn=!net||!auto}
+      ui.busy=false;const a=typing();if(a){say(ui.msg,ui.warn);a.addEventListener('blur',()=>setTimeout(()=>panel(root,o),0),{once:true})}else panel(root,o)};
+    root.querySelector('[data-a=fill]').onclick=()=>run(false);
+    const back=root.querySelector('[data-a=icu]');if(back)back.onclick=()=>{setCfg({own:{}});ui.open.set=true;if(ui.busy)again();else run(false)};
+    const now=Date.now(),cov=covers(m0,ui.days);
+    if(!nk&&!ui.busy&&(now-m0.at>6e5||!cov)&&(now-(ui.tried||0)>6e5||(!cov&&ui.days>(ui.triedDays||0))))run(true)}
   /* one line for a session summary */
   function line(e){const r=value(e);if(r.v==null)return{v:'–',t:r.why};const T=trend(e.sport),i=T.findIndex(p=>p.e.id===e.id),p=T[i];
     return{v:r.v.toFixed(1),t:`${p?`แนวโน้ม${NAME[e.sport]} ${p.v.toFixed(1)} ±${(1.64*p.sd).toFixed(1)} · `:''}ความมั่นใจ${r.q} · ใช้ ${r.n*2} นาทีที่กำลังนิ่ง ที่ ${Math.round(r.f*100)}% HRR`}}
   const csv=()=>{const o=['date,sport,vo2max_session,vo2max_trend,trend_sd,confidence,name'];for(const s of ['bike','run'])trend(s).forEach(p=>o.push([new Date(p.at).toISOString(),s,p.raw.toFixed(2),p.v.toFixed(2),p.sd.toFixed(2),{สูง:'high',กลาง:'medium',ต่ำ:'low'}[p.q],'"'+(p.e.name||'').replace(/"/g,'""')+'"'].join(',')));return o.join('\n')};
 
-  return{panel,line,csv,cfg,setCfg,ready,blocks,value,list,add,remove,session,trend,change,setup,backfill,chart,cost,kind}})();
+  return{panel,line,csv,cfg,setCfg,ready,blocks,value,list,add,remove,session,trend,change,remote,own,sync,backfill,chart,cost,kind}})();
 if(typeof module!=='undefined')module.exports=VO2;

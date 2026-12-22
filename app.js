@@ -72,7 +72,7 @@ $('menuBtn').addEventListener('click',()=>openDrawer());$('dwClose').addEventLis
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 
 /* ---------- settings ---------- */
-['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo();if(k==='rider')VO2.setCfg({kg:v})}else el.value=cfg[k]})});
+['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo();if(k==='rider')VO2.own({kg:v})}else el.value=cfg[k]})});
 ['sim','loop','autop','autolap','sound'].forEach(k=>{const el=$(k);el.checked=!!cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;saveCfg();lastSentT=0;chips()})});
 $('theme').value=cfg.theme||'dark';$('theme').addEventListener('change',()=>{cfg.theme=$('theme').value;saveCfg();applyTheme()});
 $('mapst').value=cfg.mapst;$('mapst').addEventListener('change',()=>{cfg.mapst=$('mapst').value;saveCfg();setTiles()});
@@ -576,10 +576,10 @@ function vo2Ride(){const sm=st.samples,x=vo2Add(sm[0][0],'Virtual Ride'+(st.rout
   const l=x.e?VO2.line(x.e):{v:'–',t:x.why};$('vo2v').textContent=l.v;$('vo2t').textContent=l.t}
 let vo2Old=false;
 async function vo2Local(){                         // rides already saved on this device, once per visit
-  if(vo2Old)return;vo2Old=true;try{const have=new Set(VO2.list().map(e=>e.id));
+  if(vo2Old||(!VO2.cfg().kg&&up.ikey))return;vo2Old=true;try{const have=new Set(VO2.list().map(e=>e.id));
     for(const r of await rideAll()){if(have.has('vr'+r.id))continue;try{const x=vo2Add(r.id,r.name,readRideReport(r.fit).points.map(p=>[p.t,p.pw,p.hr]));if(x.e)VO2.add(x.e)}catch(e){}}}catch(e){}}
 async function openProg(){await vo2Local();
-  VO2.panel($('vo2p'),{kg:()=>cfg.rider,get:p=>jfetch('https://intervals.icu/api/v1/'+p,{headers:icuAuth()}),nokey:()=>up.ikey?null:'ใส่ API Key ของ intervals.icu ในแท็บบัญชีก่อน จึงจะดึงประวัติได้',
+  VO2.panel($('vo2p'),{kg:()=>cfg.rider,local:vo2Local,get:p=>jfetch('https://intervals.icu/api/v1/'+p,{headers:icuAuth()}),nokey:()=>up.ikey?null:'ใส่ API Key ของ intervals.icu ในแท็บบัญชีก่อน จึงจะดึงประวัติได้',
     pal:()=>eink()?{ink:'#000',dim:'#222',line:'#cfcfcf',bike:'#000',run:'#000',mono:true}:{ink:C.ink,dim:C.mute,line:C.grid,bike:C.pwr.c,run:C.thr}})}
 $('tb-prog').addEventListener('click',openProg);
 $('vo2go').addEventListener('click',()=>{$('modal').classList.remove('show');openDrawer('prog');openProg()});
