@@ -45,14 +45,14 @@ function dom(){const s=document.createElement('style');s.id='v3css';s.textConten
   document.body.append(box);const C=(a,f)=>$(a).addEventListener('click',f),fwd=id=>()=>{const b=$(id);if(b&&!b.disabled)b.click();mirror()};
   C('v3go',fwd('go'));C('v3lap',fwd('lap'));C('v3m',fwd('wo-m'));C('v3p',fwd('wo-p'));C('v3x',()=>close());C('v3c',()=>close());
   C('v3cam',()=>{cfg.cam=CAM[(CAM.indexOf(cfg.cam)+1)%CAM.length];W&&W.setCamera(cfg.cam);save();lab()});C('v3t',()=>{const k=Object.keys(TN);cfg.time=k[(k.indexOf(cfg.time)+1)%3];W&&W.setTime(cfg.time);save();lab()});
-  C('v3tt',()=>{cfg.tt=!cfg.tt;if(W&&me)me=W.swap(me,{tt:cfg.tt});save();lab()});C('v3ps',()=>{const k=Object.keys(PN);cfg.pose=k[(k.indexOf(cfg.pose)+1)%3];if(me)me.mode=cfg.pose;save();lab()});
+  C('v3tt',()=>{cfg.tt=cfg.tt===true?'tri':!cfg.tt;if(W&&me)me=W.swap(me,{tt:cfg.tt});save();lab()});C('v3ps',()=>{const k=Object.keys(PN);cfg.pose=k[(k.indexOf(cfg.pose)+1)%3];if(me)me.mode=cfg.pose;save();lab()});
   C('v3bot',()=>{cfg.bots=!cfg.bots;save();lab();if(cfg.bots)group();else bots.forEach(b=>W.hide(b.r))});C('v3q',()=>{const k=Object.keys(QN);cfg.q=k[(k.indexOf(cfg.q)+1)%3];save();lab();rebuild('กำลังปรับความละเอียดภาพ')});lab()}
-function lab(){$('v3cam').textContent='กล้อง: '+CN[cfg.cam];$('v3ps').textContent='ท่า: '+PN[cfg.pose];$('v3tt').textContent='จักรยาน: '+(cfg.tt?'TT':'ถนน');$('v3t').textContent=TN[cfg.time];$('v3q').textContent='ภาพ: '+QN[cfg.q];$('v3bot').setAttribute('aria-pressed',cfg.bots)}
+function lab(){$('v3cam').textContent='กล้อง: '+CN[cfg.cam];$('v3ps').textContent='ท่า: '+PN[cfg.pose];$('v3tt').textContent='จักรยาน: '+(cfg.tt==='tri'?'ไตรกีฬา':cfg.tt?'TT':'ถนน');$('v3t').textContent=TN[cfg.time];$('v3q').textContent='ภาพ: '+QN[cfg.q];$('v3bot').setAttribute('aria-pressed',cfg.bots)}
 const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('โหลดไฟล์ 3D ไม่ได้ เช็กอินเทอร์เน็ต'))};document.head.append(s)});
 const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
 
 async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
-  try{await loadJS('3d/world3d.js?v=3');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+  try{await loadJS('3d/world3d.js?v=4');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
     const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
     await wait('กำลังสร้างโลกจากเส้นทาง');if(!open)return;build();$('v3ld').hidden=true;t0=last=performance.now();slow=ac=an=0;raf=requestAnimationFrame(frame);A.log('เปิดมุมมอง 3D · '+cfg.q)}
   catch(e){A.log('3D: '+e.message);close('เปิด 3D ไม่ได้: '+e.message)}finally{busy=false}}
