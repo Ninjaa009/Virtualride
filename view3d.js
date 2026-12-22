@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id),cl=(v,a,b)=>v<a?a:v>b?b:v;
 const CAM=['chase','pov','side','front','drone'],CN={chase:'หลัง',pov:'ตานักปั่น',side:'ข้าง',front:'หน้า',drone:'โดรน'},TN={morning:'เช้า',noon:'กลางวัน',evening:'เย็น'},PN={auto:'อัตโนมัติ',stand:'ยืนโยก',sit:'นั่ง'},QN={high:'สูง',medium:'กลาง',low:'ต่ำ'};
 const KEEP=/v3keep/.test(location.search);/* test hook: stay open on a software renderer */
 const BIKE={road:false,tt:true,tri:'tri',canyon:'canyon'};
-const ASSETS='3d/assets/';
+const ASSETS='3d/assets2/';/* a new folder name whenever files in it change: Bluefy keeps old copies */
 const PAIR=[[2.0,'#e8a13a','#101216',8],[2.4,'#3d8f5f','#f2f4f6',15],[2.8,'#b8432f','#f2f4f6',23]];
 let A=null,box=null,R=null,W=null,me=null,bots=[],route=null,scenic=false,busy=false,open=false,raf=0,last=0,t0=0,ac=0,an=0,slow=0,eased=0,d=0,v=0,mt=0,base=null;
 const cfg=Object.assign({cam:'chase',time:'morning',q:'',bots:false,tt:false,pose:'auto'},(()=>{try{return JSON.parse(localStorage.getItem('vr_3d'))||{}}catch(e){return{}}})());
@@ -89,23 +89,25 @@ const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=do
 const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
 
 async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
-  try{await loadJS('3d/world3d.js?v=6');if(!open)return;await World3D.loadAssets(ASSETS,p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+  try{await loadJS('3d/world3d.js?v=7');if(!open)return;await World3D.loadAssets(ASSETS,p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
     if(cfg.tt==='canyon'){
       $('v3lt').textContent='กำลังโหลด Canyon TT…';
       try{await World3D.loadCanyon(ASSETS)}
       catch(e){if(!open)return;cfg.tt=true;lab();bikeError(e)}
       if(!open)return
     }
-    const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
+    const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});R.debug.onShaderError=(g,p)=>A.log('3D · shader: '+(g.getProgramInfoLog(p)||'').slice(0,160));cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
     await wait('กำลังสร้างโลกจากเส้นทาง');if(!open)return;build();$('v3ld').hidden=true;t0=last=performance.now();slow=ac=an=0;raf=requestAnimationFrame(frame);A.log('เปิดมุมมอง 3D · '+cfg.q)}
   catch(e){A.log('3D: '+e.message);close('เปิด 3D ไม่ได้: '+e.message)}finally{busy=false}}
 const wait=t=>{$('v3lt').textContent=t;$('v3ld').hidden=false;return new Promise(r=>setTimeout(r,60))};
-function build(){if(W)W.dispose();route=A.st.route;scenic=!route;if(scenic)route=scenery();W=World3D.create(R,route,{time:cfg.time,quality:cfg.q,lakes:route.lakes});W.src=A.st.route;W.setCamera(cfg.cam);me=W.addRider({tt:cfg.tt,mode:cfg.pose,jersey:'#0f8fb3',accent:'#ffc24b',bike:'#e9edf0',helmet:'#f4f6f8',lat:-1.25});bots=[];d=pos();v=A.st.phys.v;if(cfg.bots)group();W.warm(d);profile();size();eased=0}
+function build(){if(W)W.dispose();route=A.st.route;scenic=!route;if(scenic)route=scenery();W=World3D.create(R,route,{time:cfg.time,quality:cfg.q,lakes:route.lakes,safe:cfg.safe});W.src=A.st.route;W.setCamera(cfg.cam);me=W.addRider({tt:cfg.tt,mode:cfg.pose,jersey:'#0f8fb3',accent:'#ffc24b',bike:'#e9edf0',helmet:'#f4f6f8',lat:-1.25});bots=[];d=pos();v=A.st.phys.v;if(cfg.bots)group();W.warm(d);profile();size();eased=0;seen=0}
 async function rebuild(t){if(busy||!R)return;busy=true;cancelAnimationFrame(raf);await wait(t);try{if(open){build();$('v3ld').hidden=true;t0=last=performance.now();raf=requestAnimationFrame(frame)}}catch(e){close('สร้างฉากไม่สำเร็จ: '+e.message)}finally{busy=false}}
 function group(){if(!bots.length)bots=PAIR.map((b,i)=>({w:b[0],off:b[3],r:W.addRider({jersey:b[1],accent:b[2],bike:['#c33b2d','#1d2126','#2f6fb0'][i],helmet:i%2?'#1b1e23':'#f1f3f5',skin:['#c98d64','#b27a52','#d9a27a'][i],lag:[.35,.8,.55][i],lat:[-.5,-2.2,-.6][i],lo:true}),ph:i*2.1}))}
 function size(){if(!W||!box)return;W.resize(innerWidth,innerHeight,box.querySelector('.bt').offsetHeight);profile()}
 addEventListener('resize',()=>{if(open)size()});
 
+/* read a few pixels right after drawing: is the whole picture black? */
+let seen=0;function black(){const g=R.getContext(),w=g.drawingBufferWidth,h=g.drawingBufferHeight,p=new Uint8Array(4);g.bindFramebuffer(g.FRAMEBUFFER,null);for(let i=0;i<12;i++){g.readPixels(w*(.12+.25*(i%4))|0,h*(.2+.3*(i/4|0))|0,1,1,g.RGBA,g.UNSIGNED_BYTE,p);if(Math.max(p[0],p[1],p[2])>5)return false}return true}
 const tooSlow=()=>close('เครื่องนี้แสดง 3D ไม่ทัน กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ');
 function frame(t){if(!open)return;raf=requestAnimationFrame(frame);const raw=(t-last)/1000;last=t;if(document.hidden||!W)return;if(A.st.route!==W.src){rebuild('กำลังสร้างโลกจากเส้นทางใหม่');return}
   if($('modal').classList.contains('show'))return;
@@ -115,7 +117,8 @@ function frame(t){if(!open)return;raf=requestAnimationFrame(frame);const raw=(t-
   const P=on?s.power:0,hasCad=s.cad!=null&&Date.now()-s.cT<=3000;
   const c=on&&hasCad?Math.max(0,s.cad):P>5?80:0,L=[{r:me,d,v,cad:c,eff:P/A.cfg.ftp}];
   if(cfg.bots)bots.forEach(b=>{/* companions hold a loose group, they do not affect speed */const o=b.off+3*Math.sin(t*.00011+b.ph);let q=d+o;q=W.loop?(q+route.total)%route.total:cl(q,0,route.total-1);L.push({r:b.r,d:q,v,cad:v>1?c||84:0,eff:b.w/2.6})});
-  W.update(dt,L);mt+=raw;if(mt>.2){mt=0;mirror()}
+  W.update(dt,L);if(!cfg.safe&&seen<41&&++seen%20===0&&black()){/* some GPU drivers show nothing with the new effects: remember that and draw without them */cfg.safe=true;save();A.log('3D · ภาพดำ เปลี่ยนเป็นโหมดปลอดภัย');rebuild('ปรับภาพให้เข้ากับเครื่องนี้');return}
+  mt+=raw;if(mt>.2){mt=0;mirror()}
   /* step quality down when slow; give up rather than starve the trainer link */if(t-t0<5000||KEEP)return;/* first seconds are shader compilation */if(raw<1){ac+=raw;an++}else if(++slow>6){tooSlow();return}if(ac>3){const f=an/ac;box.dataset.fps=Math.round(f);if(f<25&&eased<4){eased++;W.ease()}else if(f<10){if(++slow>3){tooSlow();return}}else slow=0;ac=an=0}}
 
 const tx=(a,b)=>{const e=$(a),q=typeof b==='string'?b:$(b[0]).textContent;if(e.textContent!==q)e.textContent=q};

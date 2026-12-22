@@ -3,14 +3,21 @@ import {V,M,merge,matRM,tube,pipe,loft,cl,ss,lerp,noise,GN} from './util.js';
 import {Bike} from './bike.js';
 let D=null;
 /* loads the baked human (MakeHuman base, CC0) */
-export async function loadRider(base){if(D)return D;const[m,b]=await Promise.all([fetch(base+'rider.json').then(r=>r.json()),fetch(base+'rider.bin').then(r=>r.arrayBuffer())]);
+export async function loadRider(base){if(D)return D;const tx=(n,srgb)=>new T.TextureLoader().loadAsync(base+n+'.webp').then(t=>{t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t});
+  const[m,b,sc,sn,pn,jn,kn,fc]=await Promise.all([fetch(base+'rider.json').then(r=>r.json()),fetch(base+'rider.bin').then(r=>r.arrayBuffer()),tx('skin_c',1),tx('skin_n'),tx('pore_n'),tx('jersey_n'),tx('knit_n'),tx('face',1)]);
   /* four baked poses: 0 seated on the hoods, 1 standing, 2 aero bars, 3 standing on the base bar; each geometry carries a base pose and one to blend to */
   const f=(o,n)=>{const r=new Int16Array(b,o,n*3),R=new Float32Array(n*3);for(let i=0;i<n*3;i++)R[i]=r[i]/16000;return new T.BufferAttribute(R,3)},C={};
   const geo=(k,a,z)=>C[k+a]=C[k+a]||(()=>{const p=m.parts[k],n=p.n,g=new T.BufferGeometry(),N=i=>new T.BufferAttribute(Float32Array.from(new Int8Array(b,p['m'+i],n*3),v=>v/127),3);g.setAttribute('position',f(p['p'+a],n));g.setAttribute('normal',N(a));g.setAttribute('aR',f(p.r,n));g.morphAttributes.position=[f(p['p'+z],n)];g.morphAttributes.normal=[N(z)];
-    g.setAttribute('skinIndex',new T.BufferAttribute(new Uint8Array(b,p.j,n*4),4));g.setAttribute('skinWeight',new T.BufferAttribute(new Uint8Array(b,p.w,n*4),4,true));g.setIndex(new T.BufferAttribute(new Uint16Array(b,p.i,p.t*3),1));g.boundingSphere=new T.Sphere(V(0,.9,0),1.3);return g})();
-  return D={m,geo,gear:{}}}
+    g.setAttribute('skinIndex',new T.BufferAttribute(new Uint8Array(b,p.j,n*4),4));g.setAttribute('skinWeight',new T.BufferAttribute(new Uint8Array(b,p.w,n*4),4,true));if(p.u)g.setAttribute('uv',new T.BufferAttribute(new Uint16Array(b,p.u,n*2),2,true));g.setIndex(new T.BufferAttribute(new Uint16Array(b,p.i,p.t*3),1));g.boundingSphere=new T.Sphere(V(0,.9,0),1.3);return g})();
+  /* eyes, brows and lashes: rest pose, worn on the head bone like the helmet */
+  const face=new T.BufferGeometry();{const p=m.parts.face,n=p.n;face.setAttribute('position',f(p.p0,n));face.setAttribute('normal',new T.BufferAttribute(Float32Array.from(new Int8Array(b,p.m0,n*3),v=>v/127),3));face.setAttribute('uv',new T.BufferAttribute(new Uint16Array(b,p.u,n*2),2,true));face.setIndex(new T.BufferAttribute(new Uint16Array(b,p.i,p.t*3),1))}
+  return D={m,geo,gear:{},tex:{sc,sn,pn,jn,kn,fc},face}}
 const m3=(R,p,o)=>{const a=new T.Matrix4().set(R[0][0],R[0][1],R[0][2],0,R[1][0],R[1][1],R[1][2],0,R[2][0],R[2][1],R[2][2],0,0,0,0,1);return a.multiply(new T.Matrix4().makeTranslation(-o[0],-o[1],-o[2]))};
 const BUMP=`vec3 bmp(vec3 P,vec3 N,float h){vec3 a=dFdx(P),b=dFdy(P);vec3 r1=cross(b,N),r2=cross(N,a);float d=dot(a,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(d)*N-g);}`;
+/* detail normal map laid on the body in rest space from three sides, so it needs no UVs and follows the skinning */
+const TRI=`uniform sampler2D uN1,uN2;
+vec3 tf(sampler2D t,vec2 q,vec3 N,float k){vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);vec2 s=dFdx(q),u=dFdy(q);vec3 c=cross(b,N),d=cross(N,a);vec3 X=c*s.x+d*u.x,Y=c*s.y+d*u.y;float l=max(dot(X,X),dot(Y,Y));l=l==0.?0.:inversesqrt(l);vec2 m=(texture2D(t,q).xy*2.-1.)*k;return (X*m.x+Y*m.y)*l;}
+vec3 tri(sampler2D t,vec3 p,vec3 N,float k){vec3 w=abs(cross(dFdx(p),dFdy(p)));w*=w;w*=w;w/=max(w.x+w.y+w.z,1e-30);return tf(t,p.zy,N,k*w.x)+tf(t,p.xz,N,k*w.y)+tf(t,p.xy,N,k*w.z);}`;
 /* road helmet built on the rest-pose head: long vents are really cut into the shell */
 function helmet(c1,c2,lo){const nu=lo?96:208,nv=lo?46:96,C=[0,1.652,.045],P=[],K=[],I=[],RM=[],a=new T.Color(c1),b=new T.Color(c2),dk=new T.Color('#08090a'),q=new T.Color();
   const slot=(x,z)=>{/* depth 0..1 */let d=0;for(const[u,w,z0,z1,taper]of[[0,.082,-.42,.74,.3],[.285,.078,-.62,.74,.4],[.54,.066,-.70,.56,.45],[.755,.05,-.55,.26,.3]]){const cx=u*(1-.18*z*z-.10*z),q0=(z-(z0+z1)/2)/((z1-z0)/2),wz=w*Math.sqrt(Math.max(0,1-Math.pow(Math.abs(q0),2.6))),e=wz>.004?1-ss(wz*.55,wz*1.05,Math.abs(Math.abs(x)-cx)):0,l=1;d=Math.max(d,e*l)}
@@ -43,9 +50,9 @@ function shoe(s,c1,c2){const L=[],x=.187,yaw=.09*s,e=(z,y,rx,ry,c,p)=>[x*s+(z-.0
   for(const z of[.022,.05,.08,.108])L.push({g:pipe([[(x-.024)*s,.071-z*.24,z-.004],[x*s,.0835-z*.27,z],[(x+.024)*s,.071-z*.24,z+.004]],.0011,10,4),c:'#22252a',r:.6});return merge(L)}
 /* materials: kit and skin are painted in rest space, so any colours work and edges stay razor sharp */
 let logo=null;function logoTex(){if(logo)return logo;const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='800 150px "IBM Plex Sans Thai",Arial,sans-serif';x.fillText('VIRTUAL RIDE',512,132,980);logo=new T.CanvasTexture(c);logo.anisotropy=8;return logo}
-function kitMat(o){const m=new T.MeshPhysicalMaterial({roughness:.66,sheen:.5,sheenRoughness:.45,sheenColor:new T.Color('#9fb0c0'),side:T.DoubleSide});const u={uA:{value:new T.Color(o.a)},uB:{value:new T.Color(o.b)},uC:{value:new T.Color(o.c||'#101216')},uL:{value:logoTex()}};
+function kitMat(o){const m=new T.MeshPhysicalMaterial({roughness:.66,sheen:.5,sheenRoughness:.45,sheenColor:new T.Color('#9fb0c0'),side:T.DoubleSide});const u={uA:{value:new T.Color(o.a)},uB:{value:new T.Color(o.b)},uC:{value:new T.Color(o.c||'#101216')},uL:{value:logoTex()},uN1:{value:D.tex.jn},uN2:{value:D.tex.kn}};if(!o.lo)m.defines.DT=1;
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);s.vertexShader='attribute vec3 aR;varying vec3 vR;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=aR;');
-    s.fragmentShader='varying vec3 vR;uniform vec3 uA,uB,uC;uniform sampler2D uL;float kH=0.;\n'+GN+BUMP+'\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 vR;uniform vec3 uA,uB,uC;uniform sampler2D uL;float kH=0.,kJ=0.;\n'+GN+BUMP+'\n'+s.fragmentShader.replace('#include <color_fragment>',`
     vec3 r=vR;float ax=abs(r.x),as=(ax-.221)*.656-(r.y-1.399)*.755;bool arm=ax>.2&&r.y>.9;float fw=max(fwidth(r.y),.0004);
     if(arm?as>.19:(r.y+.35*r.z>1.508||r.y<.615))discard;
     float waist=1.005+.02*r.z;float jer=smoothstep(waist-fw,waist+fw,r.y);
@@ -62,21 +69,26 @@ function kitMat(o){const m=new T.MeshPhysicalMaterial({roughness:.66,sheen:.5,sh
     float seam=0.;if(r.z>0.&&jer>.5)seam=max(seam,1.-smoothstep(.0008,.0022,ax));seam=max(seam,(1.-smoothstep(.0006,.0018,abs(r.y-waist)))*.9);if(r.z<-.03&&jer>.5&&ax<.13&&r.y<1.165){seam=max(seam,1.-smoothstep(.0006,.0018,abs(r.y-1.163)));seam=max(seam,1.-smoothstep(.0006,.0016,abs(ax-.045)));}
     if(arm)seam=max(seam,1.-smoothstep(.0006,.0018,abs(as-.160)));if(jer<.5)seam=max(seam,1.-smoothstep(.0006,.0018,abs(r.y-.669)));col*=1.-.55*seam;
     float wr=0.;float bel=exp(-pow((r.y-1.09)/.09,2.))*step(0.,r.z)*jer,hip=exp(-pow((r.y-.925)/.055,2.)),pit=exp(-pow((r.y-1.33)/.07,2.))*smoothstep(.12,.2,ax);
-    wr+=bel*.0042*(vn(vec2(r.x*7.,r.y*42.+2.*vn(r.xy*9.)))-.5)*1.6;wr+=hip*.0040*(vn(vec2(ax*9.+r.z*6.,r.y*52.+ax*14.))-.5)*1.6;wr+=pit*.0040*(vn(vec2((r.y+ax)*8.,(r.y-ax)*44.))-.5)*1.6;wr+=.0022*(vn3(r*vec3(26.,15.,26.))-.5);
-    float near=1.-smoothstep(.0004,.0009,fwidth(r.x)+fwidth(r.y));wr+=near*.00009*sin(r.x*2600.)*sin(r.y*2600.);wr-=seam*.0011;kH=wr;
-    col*=.93+.14*vn3(r*vec3(60.,42.,60.));diffuseColor.rgb=col;`).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=bmp(-vViewPosition,normal,kH);')};m.userData.u=u;return m}
-function skinMat(o){const m=new T.MeshPhysicalMaterial({roughness:.52,sheen:.2,sheenRoughness:.6,sheenColor:new T.Color('#e8a890')});const u={uK:{value:new T.Color(o.skin||'#ad7a5a')},uS:{value:new T.Color(o.sock||'#eef1f3')},uB:{value:new T.Color(o.b)},uH:{value:new T.Color('#15110f')}};
+    wr+=bel*.0042*(vn(vec2(r.x*7.,r.y*42.+2.*vn(r.xy*9.)))-.5)*1.6;wr+=hip*.0040*(vn(vec2(ax*9.+r.z*6.,r.y*52.+ax*14.))-.5)*1.6;wr+=pit*.0040*(vn(vec2((r.y+ax)*8.,(r.y-ax)*44.))-.5)*1.6;wr+=.0034*(vn3(r*vec3(26.,15.,26.))-.5);
+    kJ=jer;wr-=seam*.0011;kH=wr;
+    /* no white cloth reflects 90 %: .74 leaves room for folds, and folds hold a little shade */col*=mix(1.,.80,smoothstep(.45,.85,dot(col,vec3(.333))));col*=1.+clamp(wr*42.,-.20,.05);col*=.93+.14*vn3(r*vec3(60.,42.,60.));diffuseColor.rgb=col;`).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=bmp(-vViewPosition,normal,kH);\n#ifdef DT\n/* dimpled jersey, smooth fine knit shorts */normal=normalize(normal+tri(uN1,vR*10.5,normal,.85*kJ)+tri(uN2,vR*26.,normal,.55*(1.-kJ)));\n#endif\n').replace('#include <normal_pars_fragment>','#include <normal_pars_fragment>\n'+TRI)};m.userData.u=u;return m}
+function skinMat(o){const m=new T.MeshPhysicalMaterial({roughness:.52,sheen:.2,sheenRoughness:.6,sheenColor:new T.Color('#e8a890'),map:D.tex.sc,normalMap:D.tex.sn});if(!o.lo)m.defines.DT=1;const u={uK:{value:new T.Color(o.skin||'#ad7a5a')},uS:{value:new T.Color(o.sock||'#eef1f3')},uB:{value:new T.Color(o.b)},uH:{value:new T.Color('#15110f')},uN1:{value:D.tex.pn},uN2:{value:D.tex.kn}};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,u);s.vertexShader='attribute vec3 aR;varying vec3 vR;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=aR;');
-    s.fragmentShader='varying vec3 vR;uniform vec3 uK,uS,uB,uH;float kH=0.,kR=.52;\n'+GN+BUMP+'\n'+s.fragmentShader.replace('#include <color_fragment>',`
-    vec3 r=vR,c=uK;float n=vn3(r*38.),n2=vn3(r*160.);c*=.90+.16*n+.06*(n2-.5);
-    float red=exp(-dot((r-vec3(sign(r.x)*.146,.51,.07))*vec3(1.,1.,.8),(r-vec3(sign(r.x)*.146,.51,.07)))/.0022)*.5;c=mix(c,c*vec3(1.16,.84,.78),red);
-    if(r.y>1.5){float lip=exp(-pow((r.y-1.588)/.0065,2.)-pow(r.x/.022,2.))*step(.13,r.z);c=mix(c,c*vec3(.95,.60,.56),lip);float bd=smoothstep(1.625,1.585,r.y)*smoothstep(.06,.11,r.z)*(1.-lip);c=mix(c,uH*1.6,bd*(.13+.14*n2));c=mix(c,c*vec3(1.10,.88,.84),smoothstep(.03,.05,abs(r.x))*smoothstep(1.60,1.63,r.y)*.5*step(.05,r.z));
-      float hr=smoothstep(.0,.006,r.y-(1.655+.35*max(0.,r.z-.02)))*step(r.z,.125);hr=max(hr,smoothstep(.02,.012,r.z)*smoothstep(1.575,1.59,r.y)*step(abs(r.x),.081)*step(r.z,.012));c=mix(c,uH*(.7+.9*n2),hr);kR=mix(kR,.75,hr);}
-    float sock=(1.-smoothstep(.2145,.2155,r.y));if(sock>0.){vec3 k=uS;k=mix(k,uB,smoothstep(.186,.187,r.y)*(1.-smoothstep(.197,.198,r.y)));c=mix(c,k*(.9+.1*sin(r.x*1500.)*sin(r.z*1500.)),sock);kR=mix(kR,.85,sock);kH+=sock*(.0009+.0009*sin(atan(r.z-.0,abs(r.x)-.19)*46.));}
-    kH+=(1.-sock)*(.0007*(n-.5)+.00025*(n2-.5));
+    s.fragmentShader='varying vec3 vR;uniform vec3 uK,uS,uB,uH;float kH=0.,kR=.52,kC=0.,kS=1.;\n'+GN+BUMP+'\n'+s.fragmentShader.replace('#include <lights_physical_pars_fragment>',`#include <lights_physical_pars_fragment>
+    /* light spreads inside skin, red the furthest: the edge of the lit side turns warm instead of grey */
+    void RE_Direct_Skin(const in IncidentLight l,const in vec3 gp,const in vec3 gn,const in vec3 gv,const in vec3 gc,const in PhysicalMaterial m,inout ReflectedLight r){RE_Direct_Physical(l,gp,gn,gv,gc,m,r);float nl=dot(gn,l.direction);vec3 w=vec3(.28,.12,.07);r.directDiffuse+=kS*(clamp((nl+w)/(1.+w),0.,1.)-clamp(nl,0.,1.))*l.color*BRDF_Lambert(m.diffuseColor);}
+    #undef RE_Direct
+    #define RE_Direct RE_Direct_Skin
+    `).replace('#include <color_fragment>',`
+    /* knit and rib finer than a pixel turn into moire: fade them out */ /* photo skin, divided by its own mean so that o.skin still sets the tone */vec3 r=vR,c=uK*diffuseColor.rgb/vec3(.570,.317,.207);float fk=fwidth(r.x)+fwidth(r.y)+fwidth(r.z),kn=1.-smoothstep(.0007,.0016,fk),rb=1.-smoothstep(.003,.008,fk);float n=vn3(r*38.),n2=vn3(r*160.);kR=.50+.10*(n-.5);
+    if(r.y>1.5){float lip=exp(-pow((r.y-1.588)/.0065,2.)-pow(r.x/.022,2.))*step(.13,r.z);kR=mix(kR,.36,lip);float bd=smoothstep(1.625,1.585,r.y)*smoothstep(.06,.11,r.z)*(1.-lip);c=mix(c,uH*1.6,bd*(.10+.12*n2));
+      float hr=smoothstep(.0,.006,r.y-(1.655+.35*max(0.,r.z-.02)))*step(r.z,.125);hr=max(hr,smoothstep(.02,.012,r.z)*smoothstep(1.575,1.59,r.y)*step(abs(r.x),.081)*step(r.z,.012));c=mix(c,uH*(.7+.9*n2),hr);kR=mix(kR,.75,hr);kC=hr;kS*=1.-hr;}
+    float sock=(1.-smoothstep(.2145,.2155,r.y));if(sock>0.){vec3 k=uS;k=mix(k,uB,smoothstep(.186,.187,r.y)*(1.-smoothstep(.197,.198,r.y)));c=mix(c,k*.93*(.9+.1*kn*sin(r.x*1500.)*sin(r.z*1500.)),sock);kC=max(kC,sock);kS*=1.-sock;kR=mix(kR,.85,sock);kH+=sock*(.0009+.0009*rb*sin(atan(r.z-.0,abs(r.x)-.19)*46.));}
+    kH+=(1.-sock)*.0004*(n-.5);
     /* fingerless gloves in the wrist-to-knuckle zone */
-    float gx=length(vec2(abs(r.x)-.522,r.y-1.08)),along=(abs(r.x)-.522)*.47+(r.y-1.08)*-.52+(r.z-.203)*.85;if(r.y>.9&&abs(r.x)>.45){float gl=smoothstep(-.004,-.002,along)*(1.-smoothstep(.128,.130,along));c=mix(c,vec3(.022,.024,.028)*(1.+.5*vn3(r*220.)),gl);kR=mix(kR,.8,gl);kH+=gl*(.0016+.0002*sin(r.x*2200.)*sin(r.z*2200.));}
-    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','float roughnessFactor=kR;').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=bmp(-vViewPosition,normal,kH);')};return m}
+    float gx=length(vec2(abs(r.x)-.522,r.y-1.08)),along=(abs(r.x)-.522)*.47+(r.y-1.08)*-.52+(r.z-.203)*.85;if(r.y>.9&&abs(r.x)>.45){float gl=smoothstep(-.004,-.002,along)*(1.-smoothstep(.128,.130,along));c=mix(c,vec3(.022,.024,.028)*(1.+.5*vn3(r*220.)),gl);kR=mix(kR,.8,gl);kC=max(kC,gl);kS*=1.-gl;kH+=gl*.0016;}
+    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','float roughnessFactor=kR;').replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('*= normalScale','*= normalScale*(1.-kC)*.4')+'\nnormal=bmp(-vViewPosition,normal,kH);\n#ifdef DT\n/* pores on skin, knit on socks and gloves */normal=normalize(normal+tri(uN1,vR*34.,normal,.22*(1.-kC))+tri(uN2,vR*20.,normal,.9*kC));\n#endif\n').replace('#include <normal_pars_fragment>','#include <normal_pars_fragment>\n'+TRI)};return m}
+let faceM=null;
 let lensG=null,frG=null,gearM=null,hatM=null;
 /* o:{a,b,c,bike,bikeB,helmet,skin,lens,lo}
    o.rig: another bike {g,rear,front,crank} in place of ours. o.fit: where that bike puts the body (rider space, metres):
@@ -88,7 +100,7 @@ export function Rider(o){const{m}=D,g=new T.Group(),F=o.fit,bk=o.rig||Bike(o.bik
   gearM=gearM||matRM({});hatM=hatM||matRM({clearcoat:.55,clearcoatRoughness:.2,side:T.DoubleSide});const key=(o.tt?'tt':'')+(o.helmet||'#f2f4f6')+(o.a);const hg=D.gear[key]=D.gear[key]||(o.tt?aeroHelmet(o.helmet||'#f2f4f6',o.a):helmet(o.helmet||'#f2f4f6',o.helmetB||'#14161a',o.lo));lensG=lensG||lens();frG=frG||frameG();
   const qm=R=>new T.Quaternion().setFromRotationMatrix(m3(R,0,[0,0,0])),hA=qm(PA.headR),hB=qm(PB.headR),hq=new T.Quaternion(),hO=new T.Matrix4().makeTranslation(-m.headO[0],-m.headO[1],-m.headO[2]);
   const hb=new T.Group();hb.matrixAutoUpdate=false;bones[1].add(hb);const add=(G,mt,p,sh)=>{const q=new T.Mesh(G,mt);q.castShadow=sh!==false;q.receiveShadow=true;p.add(q);return q};
-  add(hg,hatM,hb);if(!o.tt)add(frG,gearM,hb,false);const ln=add(lensG,new T.MeshPhysicalMaterial({color:o.lens||'#1b2f4a',metalness:1,roughness:.07,side:T.DoubleSide,iridescence:.9,iridescenceIOR:1.8,envMapIntensity:1.5}),hb,false);if(o.tt){ln.scale.set(1.08,1.28,1.05);ln.position.set(0,-.462,.004)}
+  faceM=faceM||new T.MeshStandardMaterial({map:D.tex.fc,transparent:true,alphaTest:.12,roughness:.3,side:T.DoubleSide});if(!o.lo)add(D.face,faceM,hb,false);add(hg,hatM,hb);if(!o.tt)add(frG,gearM,hb,false);const ln=add(lensG,new T.MeshPhysicalMaterial({color:o.lens||'#1b2f4a',metalness:1,roughness:.07,side:T.DoubleSide,iridescence:.9,iridescenceIOR:1.8,envMapIntensity:1.5}),hb,false);if(o.tt){ln.scale.set(1.08,1.28,1.05);ln.position.set(0,-.462,.004)}
   [['footL',1,'L'],['footR',-1,'R']].forEach(([n,s,k])=>{const f=new T.Group();f.matrixAutoUpdate=false;f.matrix.copy(m3(m['footR'+k],0,m['footO'+k]));bones[ix(n)].add(f);const sg=D.gear['shoe'+s+(o.shoe||'')]=D.gear['shoe'+s+(o.shoe||'')]||shoe(s,o.shoe||'#eceff1','#c23b2c');add(sg,gearM,f)});
   /* solvers: the ball of the foot stays on the pedal axle and the hands stay on the bar, however the bike leans under the rider */
   const BB=F?F.BB:m.BB,CR=F?F.CR:m.CR,PX=F?F.px:.118,HA=F?V(...F.hand):V(),HB=F?V(...F.stop):V(),hd=V(),X=V(1,0,0),Zz=V(0,0,1),legs=[['L',1],['R',-1]].map(([k,s])=>{const R=m['footR'+k],o0=m['footO'+k],b0=m['ball'+k],q=[b0[0]-o0[0],-.004-o0[1],b0[2]-o0[2]-.012],off=V(R[0][0]*q[0]+R[0][1]*q[1]+R[0][2]*q[2],R[1][0]*q[0]+R[1][1]*q[1]+R[1][2]*q[2],R[2][0]*q[0]+R[2][1]*q[1]+R[2][2]*q[2]);

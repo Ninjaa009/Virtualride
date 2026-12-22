@@ -26,15 +26,17 @@ Keys are stored only in that browser (localStorage), never in this repo.
 If intervals.icu already syncs from Strava, upload to Strava only to avoid duplicates.
 
 ## 3D view
-The **3D** button in the header opens a full-screen world built from the loaded route (or an invented loop when riding without one; that scenery is never written to the file). Use the bike menu to switch between Road, TT, Triathlon and Canyon TT. The original three bikes support seated, standing and automatic posture. The optional 3D view downloads about 5 MB on first use. `view3d.js` only reads ride state, so recording, ERG/SIM and uploads do not depend on it. If the device cannot keep up it lowers quality in steps and finally returns to the dashboard.
+The **3D** button in the header opens a full-screen world built from the loaded route (or an invented loop when riding without one; that scenery is never written to the file). Use the bike menu to switch between Road, TT, Triathlon and Canyon TT. The original three bikes support seated, standing and automatic posture. The optional 3D view downloads about 11 MB on first use. `view3d.js` only reads ride state, so recording, ERG/SIM and uploads do not depend on it. If the device cannot keep up it lowers quality in steps and finally returns to the dashboard.
 
 ### Canyon TT
 Open **3D → จักรยาน → Canyon TT**. Choose **กล้อง: ข้าง** for a drivetrain view. The bike choice is saved on the device. Canyon TT is ridden in the aero tuck; when you stop, the rider sits up, takes the lower bar and puts a foot down. Switch to another bike to restore the previous posture control.
 
-- `3d/assets/TT_Bike.glb` loads on first selection (about 1.3 MB). The rider is the app's own, fitted to this bike's saddle, pedals and bars by `FIT` in `3d/src/canyon.js`; `TT_Rider.glb` is no longer loaded. If a download fails, you can keep riding and retry from the menu.
+- `3d/assets2/TT_Bike.glb` loads on first selection (about 1.3 MB). The rider is the app's own, fitted to this bike's saddle, pedals and bars by `FIT` in `3d/src/canyon.js`; `TT_Rider.glb` is no longer loaded. If a download fails, you can keep riding and retry from the menu.
 - The bike's `Pedal_Loop` clip and the rider's legs follow one crank angle. Live cadence controls leg speed. Zero rpm stops the cranks. When cadence data is unavailable and power exceeds 5 W the display animates at 80 rpm. Wheel rotation follows simulated speed independently, including while coasting.
 - Run `cd 3d && npm install && node --test test/canyon.test.mjs` with Node 24 to check the shipped models, pedal alignment, coasting and loading retries.
 
+If the picture stays black (a GPU driver that dislikes ambient occlusion), the view notices within a second, switches to a safe mode and remembers it (`safe` in the `vr_3d` setting). The terrain shader uses 14 of the 16 textures a phone or tablet allows; pack new maps into the `ground_n` array instead of adding samplers. When files in `3d/assets2` change, rename the folder: Bluefy keeps old copies.
+
 Source is in `3d/src`; rebuild with `cd 3d && npm install && npm run build`.
 
-Credits: three.js (MIT) · human mesh from MakeHuman (CC0) · ground and rock photos from ambientCG (CC0) · leaf and bark images from ez-tree (MIT). Terrain, trees, buildings and the original three bikes are generated in code. The Canyon TT bike is a custom model built from the supplied reference images.
+Credits: three.js (MIT) · human mesh, skin, eyes and brows from MakeHuman (CC0) · skies, trees, bushes, rocks, walls and roadside props built from Poly Haven scans (CC0) · asphalt, ground, limestone, foliage and fabric photos from ambientCG (CC0) · bird by pistachio, OpenGameArt (CC0). Terrain, houses, road signs and the original three bikes are generated in code. The Canyon TT bike is a custom model built from the supplied reference images.

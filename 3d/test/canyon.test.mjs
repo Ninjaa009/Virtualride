@@ -15,7 +15,16 @@ test('Canyon TT pedals and wheels follow separate inputs', async t => {
   });
   // The jersey wordmark is drawn on a canvas; Node has none, and the test never renders.
   const doc = globalThis.document;
-  globalThis.document ??= {createElement: () => ({getContext: () => new Proxy({}, {get: () => () => {}, set: () => true})})};
+  const ctx = new Proxy({}, {get: () => () => {}, set: () => true});
+  globalThis.document ??= {
+    createElement: () => ({getContext: () => ctx}),
+    // Texture loading: the pictures themselves do not matter here.
+    createElementNS: () => ({
+      addEventListener(type, fn) { if (type === 'load') this.onload = fn },
+      removeEventListener() {},
+      set src(_) { queueMicrotask(() => this.onload.call(this)) }
+    })
+  };
   t.after(() => {
     if (!doc) delete globalThis.document;
   });
@@ -26,7 +35,7 @@ test('Canyon TT pedals and wheels follow separate inputs', async t => {
     assert.ok(['TT_Bike.glb','rider.json','rider.bin'].includes(name));
     requests.push(name);
     if (offline) return new Response(null,{status:404});
-    return new Response(await readFile(new URL('../assets/'+name,import.meta.url)));
+    return new Response(await readFile(new URL('../assets2/'+name,import.meta.url)));
   });
   await assert.rejects(loadCanyon(base));
   offline = false;
