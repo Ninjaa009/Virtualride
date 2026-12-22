@@ -52,21 +52,22 @@ const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=do
 const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
 
 async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
-  try{await loadJS('3d/world3d.js?v=2');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+  try{await loadJS('3d/world3d.js?v=3');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
     const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
     await wait('กำลังสร้างโลกจากเส้นทาง');if(!open)return;build();$('v3ld').hidden=true;t0=last=performance.now();slow=ac=an=0;raf=requestAnimationFrame(frame);A.log('เปิดมุมมอง 3D · '+cfg.q)}
   catch(e){A.log('3D: '+e.message);close('เปิด 3D ไม่ได้: '+e.message)}finally{busy=false}}
 const wait=t=>{$('v3lt').textContent=t;$('v3ld').hidden=false;return new Promise(r=>setTimeout(r,60))};
 function build(){if(W)W.dispose();route=A.st.route;scenic=!route;if(scenic)route=scenery();W=World3D.create(R,route,{time:cfg.time,quality:cfg.q,lakes:route.lakes});W.src=A.st.route;W.setCamera(cfg.cam);me=W.addRider({tt:cfg.tt,mode:cfg.pose,jersey:'#0f8fb3',accent:'#ffc24b',bike:'#e9edf0',helmet:'#f4f6f8',lat:-1.25});bots=[];d=pos();v=A.st.phys.v;if(cfg.bots)group();W.warm(d);profile();size();eased=0}
 async function rebuild(t){if(busy||!R)return;busy=true;cancelAnimationFrame(raf);await wait(t);try{if(open){build();$('v3ld').hidden=true;t0=last=performance.now();raf=requestAnimationFrame(frame)}}catch(e){close('สร้างฉากไม่สำเร็จ: '+e.message)}finally{busy=false}}
-function group(){if(!bots.length)bots=PAIR.map((b,i)=>({w:b[0],off:b[3],r:W.addRider({jersey:b[1],accent:b[2],bike:['#c33b2d','#1d2126','#2f6fb0'][i],helmet:i%2?'#1b1e23':'#f1f3f5',skin:['#c98d64','#b27a52','#d9a27a'][i],lat:[-.5,-2.2,-.6][i],lo:true}),ph:i*2.1}))}
+function group(){if(!bots.length)bots=PAIR.map((b,i)=>({w:b[0],off:b[3],r:W.addRider({jersey:b[1],accent:b[2],bike:['#c33b2d','#1d2126','#2f6fb0'][i],helmet:i%2?'#1b1e23':'#f1f3f5',skin:['#c98d64','#b27a52','#d9a27a'][i],lag:[.35,.8,.55][i],lat:[-.5,-2.2,-.6][i],lo:true}),ph:i*2.1}))}
 function size(){if(!W||!box)return;W.resize(innerWidth,innerHeight,box.querySelector('.bt').offsetHeight);profile()}
 addEventListener('resize',()=>{if(open)size()});
 
 const tooSlow=()=>close('เครื่องนี้แสดง 3D ไม่ทัน กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ');
 function frame(t){if(!open)return;raf=requestAnimationFrame(frame);const raw=(t-last)/1000;last=t;if(document.hidden||!W)return;if(A.st.route!==W.src){rebuild('กำลังสร้างโลกจากเส้นทางใหม่');return}
   if($('modal').classList.contains('show'))return;
-  const dt=cl(raw,0,.1),s=A.st,on=s.running&&!s.auto,tv=on?s.phys.v:0;/* the ride advances 10 times a second: glide between those steps */v+=(tv-v)*Math.min(1,dt*6);const T=pos();d+=v*dt;let e=T-d;if(Math.abs(e)>25){d=T;W.warm(d);W.jump()}else d+=e*Math.min(1,dt*2.5);if(!W.loop)d=cl(d,0,route.total-.5);
+  const dt=cl(raw,0,.1),s=A.st,on=s.running&&!s.auto,tv=on?s.phys.v:0;/* the ride advances 10 times a second: glide between those steps. Paused: brake to a stop in about two seconds;
+     the few metres rolled on screen are given back while riding again, never by rolling backwards. */if(on)v+=(tv-v)*Math.min(1,dt*6);else v=v>.25?Math.max(0,v-4.2*dt):0;const T=pos();d+=v*dt;let e=T-d;if(Math.abs(e)>25){d=T;W.warm(d);W.jump()}else if(on)d+=e>0?e*Math.min(1,dt*2.5):Math.max(e*Math.min(1,dt*.6),-.4*v*dt);if(!W.loop)d=cl(d,0,route.total-.5);
   const P=on?s.power:0,c=P>5?(s.cad||80):0,L=[{r:me,d,v,cad:c,eff:P/A.cfg.ftp}];
   if(cfg.bots)bots.forEach(b=>{/* companions hold a loose group, they do not affect speed */const o=b.off+3*Math.sin(t*.00011+b.ph);let q=d+o;q=W.loop?(q+route.total)%route.total:cl(q,0,route.total-1);L.push({r:b.r,d:q,v,cad:v>1?c||84:0,eff:b.w/2.6})});
   W.update(dt,L);mt+=raw;if(mt>.2){mt=0;mirror()}
