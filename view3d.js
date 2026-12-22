@@ -6,10 +6,13 @@
 const $=id=>document.getElementById(id),cl=(v,a,b)=>v<a?a:v>b?b:v;
 const CAM=['chase','pov','side','front','drone'],CN={chase:'หลัง',pov:'ตานักปั่น',side:'ข้าง',front:'หน้า',drone:'โดรน'},TN={morning:'เช้า',noon:'กลางวัน',evening:'เย็น'},PN={auto:'อัตโนมัติ',stand:'ยืนโยก',sit:'นั่ง'},QN={high:'สูง',medium:'กลาง',low:'ต่ำ'};
 const KEEP=/v3keep/.test(location.search);/* test hook: stay open on a software renderer */
+const BIKE={road:false,tt:true,tri:'tri',canyon:'canyon'};
+const ASSETS='3d/assets/';
 const PAIR=[[2.0,'#e8a13a','#101216',8],[2.4,'#3d8f5f','#f2f4f6',15],[2.8,'#b8432f','#f2f4f6',23]];
 let A=null,box=null,R=null,W=null,me=null,bots=[],route=null,scenic=false,busy=false,open=false,raf=0,last=0,t0=0,ac=0,an=0,slow=0,eased=0,d=0,v=0,mt=0,base=null;
 const cfg=Object.assign({cam:'chase',time:'morning',q:'',bots:false,tt:false,pose:'auto'},(()=>{try{return JSON.parse(localStorage.getItem('vr_3d'))||{}}catch(e){return{}}})());
 const save=()=>{try{localStorage.setItem('vr_3d',JSON.stringify(cfg))}catch(e){}};
+if(!Object.values(BIKE).includes(cfg.tt))cfg.tt=false;
 if(!QN[cfg.q])cfg.q=navigator.maxTouchPoints>1?(Math.min(screen.width,screen.height)<600?'low':'medium'):'high';
 
 /* scenery for rides without a route: an invented 8.7 km loop, never written to the file */
@@ -27,11 +30,13 @@ const CSS=`#v3{position:fixed;inset:0;z-index:15;background:#0b1014;color:#f1f5f
 #v3 .hot{color:#ffc24b}
 #v3 .gr{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:220px;padding:8px 12px 10px;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}#v3 .gr b{display:block;font-size:22px;line-height:1.15}
 #v3 .bt{left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 10px}#v3 .bt canvas{display:block;width:100%;height:40px;margin-bottom:7px}#v3 .cs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-#v3 button{flex:none;min-height:44px;padding:0 13px;border-radius:5px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f1f5f8;font:13px var(--sans)}#v3 button.go{background:#f1f5f8;color:#0a0f13;font-weight:600;min-width:92px}#v3 button[aria-pressed=true]{background:#f1f5f8;color:#0a0f13}#v3 .sp{flex:1}
+#v3 button,#v3 select{flex:none;min-height:44px;padding:0 13px;border-radius:5px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f1f5f8;font:13px var(--sans)}#v3 select{color-scheme:dark;background-color:#242d34;cursor:pointer}#v3 button:disabled{opacity:.65}#v3 select[aria-busy=true]{color:#4cc9f0}
+#v3 button.go{background:#f1f5f8;color:#0a0f13;font-weight:600;min-width:92px}#v3 button[aria-pressed=true]{background:#f1f5f8;color:#0a0f13}#v3 .sp{flex:1}
 #v3 .ld{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#0b1014;text-align:center;padding:20px}#v3 .ld i{display:block;width:220px;height:3px;background:#1d262d}#v3 .ld i b{display:block;height:100%;width:0;background:#4cc9f0}#v3 [hidden]{display:none!important}
 @media(max-width:1040px){#v3 .pw,#v3 .gr{width:186px}#v3 .pw .n.b{font-size:54px}#v3 .r3 b,#v3 .gr b{font-size:18px}#v3 .sg{width:min(440px,calc(100% - 408px));padding:6px 10px 8px;gap:5px}#v3 .s2 b{font-size:26px}#v3 .s3 b{font-size:17px}}
 @media(max-width:820px){#v3 .pw,#v3 .gr{width:164px;padding:6px 10px 8px}#v3 .pw .n.b{font-size:46px}#v3 .r3 b,#v3 .gr b{font-size:17px}#v3 .l{font-size:12px}#v3 #v3time{letter-spacing:-.06em}#v3 .sg{width:calc(100% - 360px)}#v3 .s2 b{font-size:24px}}
 @media(max-width:700px){#v3 .sg{top:calc(196px + env(safe-area-inset-top));left:10px;right:10px;transform:none;width:auto}}
+@media(max-width:480px){#v3 .cs{gap:4px}#v3 button.go{min-width:64px}#v3 button,#v3 select{padding:0 6px}}
 @media(max-height:480px){#v3 .bt canvas,#v3 .sb{display:none!important}#v3 .s2 b{font-size:22px}}`;
 
 function dom(){const s=document.createElement('style');s.id='v3css';s.textContent=CSS;if(!$('v3css'))document.head.append(s);box=document.createElement('div');box.id='v3';box.setAttribute('role','region');box.setAttribute('aria-label','มุมมอง 3D');
@@ -40,19 +45,57 @@ function dom(){const s=document.createElement('style');s.id='v3css';s.textConten
 <div class="s2"><div><b class="n" id="v3stg">—</b><span class="l">เป้าตอนนี้</span></div><div><b class="n" id="v3left">0:00</b><span class="l" id="v3ll">เหลือ</span></div></div>
 <div class="s3" id="v3nb"><span class="l">ต่อไป</span><span class="nt" id="v3nt"></span><b class="n" id="v3nw"></b><b class="n" id="v3nd"></b></div></section>
 <section class="q gr"><div><b class="n" id="v3spd">0</b><span class="l">km/h</span></div><div><b class="n" id="v3gr">0%</b><span class="l">ความชัน</span></div><div><b class="n" id="v3dist">0</b><span class="l">km</span></div><div><b class="n" id="v3time">0</b><span class="l">เวลาปั่น</span></div></section>
-<section class="q bt"><canvas id="v3pf"></canvas><div class="cs"><button class="go" id="v3go">START</button><button id="v3lap">LAP</button><button id="v3m">−5%</button><button id="v3p">+5%</button><button id="v3cam"></button><button id="v3ps"></button><button id="v3tt"></button><button id="v3t"></button><button id="v3q"></button><button id="v3bot">เพื่อนปั่น</button><span class="sp"></span><button id="v3x">กลับหน้าหลัก</button></div></section>
+<section class="q bt"><canvas id="v3pf"></canvas><div class="cs"><button class="go" id="v3go">START</button><button id="v3lap">LAP</button><button id="v3m">−5%</button><button id="v3p">+5%</button><button id="v3cam"></button><select id="v3tt" aria-label="จักรยาน"><option value="road">จักรยาน: ถนน</option><option value="tt">จักรยาน: TT</option><option value="tri">จักรยาน: ไตรกีฬา</option><option value="canyon">จักรยาน: Canyon TT</option></select><button id="v3ps"></button><button id="v3t"></button><button id="v3q"></button><button id="v3bot">เพื่อนปั่น</button><span class="sp"></span><button id="v3x">กลับหน้าหลัก</button></div></section>
 <div class="ld" id="v3ld"><span id="v3lt">กำลังโหลด 3D</span><i><b id="v3lb"></b></i><button id="v3c">ยกเลิก</button></div>`;
   document.body.append(box);const C=(a,f)=>$(a).addEventListener('click',f),fwd=id=>()=>{const b=$(id);if(b&&!b.disabled)b.click();mirror()};
   C('v3go',fwd('go'));C('v3lap',fwd('lap'));C('v3m',fwd('wo-m'));C('v3p',fwd('wo-p'));C('v3x',()=>close());C('v3c',()=>close());
   C('v3cam',()=>{cfg.cam=CAM[(CAM.indexOf(cfg.cam)+1)%CAM.length];W&&W.setCamera(cfg.cam);save();lab()});C('v3t',()=>{const k=Object.keys(TN);cfg.time=k[(k.indexOf(cfg.time)+1)%3];W&&W.setTime(cfg.time);save();lab()});
-  C('v3tt',()=>{cfg.tt=cfg.tt===true?'tri':!cfg.tt;if(W&&me)me=W.swap(me,{tt:cfg.tt});save();lab()});C('v3ps',()=>{const k=Object.keys(PN);cfg.pose=k[(k.indexOf(cfg.pose)+1)%3];if(me)me.mode=cfg.pose;save();lab()});
+  $('v3tt').addEventListener('change',selectBike);C('v3ps',()=>{const k=Object.keys(PN);cfg.pose=k[(k.indexOf(cfg.pose)+1)%3];if(me)me.mode=cfg.pose;save();lab()});
   C('v3bot',()=>{cfg.bots=!cfg.bots;save();lab();if(cfg.bots)group();else bots.forEach(b=>W.hide(b.r))});C('v3q',()=>{const k=Object.keys(QN);cfg.q=k[(k.indexOf(cfg.q)+1)%3];save();lab();rebuild('กำลังปรับความละเอียดภาพ')});lab()}
-function lab(){$('v3cam').textContent='กล้อง: '+CN[cfg.cam];$('v3ps').textContent='ท่า: '+PN[cfg.pose];$('v3tt').textContent='จักรยาน: '+(cfg.tt==='tri'?'ไตรกีฬา':cfg.tt?'TT':'ถนน');$('v3t').textContent=TN[cfg.time];$('v3q').textContent='ภาพ: '+QN[cfg.q];$('v3bot').setAttribute('aria-pressed',cfg.bots)}
+function bikeError(e){
+  A.log('3D · Canyon TT: '+e.message);
+  A.say('โหลด Canyon TT ไม่สำเร็จ ใช้รถเดิมต่อได้ ลองเลือกใหม่อีกครั้ง',5000)
+}
+async function selectBike(){
+  const el=$('v3tt'), key=el.value, tt=BIKE[key];
+  if(!W||!me)return;
+  const option=el.querySelector('[value=canyon]');
+  const loading=on=>{el.setAttribute('aria-busy',String(on));option.textContent=on?'กำลังโหลด Canyon TT…':'จักรยาน: Canyon TT'};
+  loading(false);
+  try{
+    if(key==='canyon'){
+      loading(true);
+      await World3D.loadCanyon(ASSETS);
+    }
+    // A different selection or closing 3D while the models load wins.
+    if(el!==$('v3tt')||el.value!==key||!W)return;
+    if(tt!==cfg.tt){me=W.swap(me,{tt});cfg.tt=tt;save()}
+  }catch(e){
+    if(el!==$('v3tt')||el.value!==key)return;
+    bikeError(e)
+  }finally{
+    if(el===$('v3tt')&&el.value===key){loading(false);lab()}
+  }
+}
+function lab(){
+  $('v3cam').textContent='กล้อง: '+CN[cfg.cam];
+  const lock=cfg.tt==='canyon';
+  $('v3ps').disabled=lock;
+  $('v3ps').textContent=lock?'ท่า: แอโร':'ท่า: '+PN[cfg.pose];
+  const menu=$('v3tt');
+  if(menu.getAttribute('aria-busy')!=='true')menu.value=Object.keys(BIKE).find(k=>BIKE[k]===cfg.tt);
+  $('v3t').textContent=TN[cfg.time];$('v3q').textContent='ภาพ: '+QN[cfg.q];$('v3bot').setAttribute('aria-pressed',cfg.bots)}
 const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('โหลดไฟล์ 3D ไม่ได้ เช็กอินเทอร์เน็ต'))};document.head.append(s)});
 const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
 
 async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
-  try{await loadJS('3d/world3d.js?v=4');if(!open)return;await World3D.loadAssets('3d/assets/',p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+  try{await loadJS('3d/world3d.js?v=5');if(!open)return;await World3D.loadAssets(ASSETS,p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+    if(cfg.tt==='canyon'){
+      $('v3lt').textContent='กำลังโหลด Canyon TT…';
+      try{await World3D.loadCanyon(ASSETS)}
+      catch(e){if(!open)return;cfg.tt=true;lab();bikeError(e)}
+      if(!open)return
+    }
     const cv=document.createElement('canvas');cv.className='gl';box.prepend(cv);R=new World3D.THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance'});cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(open)close('หน่วยความจำภาพไม่พอ กลับมาหน้าหลักแล้ว · การบันทึกยังทำงานปกติ')});
     await wait('กำลังสร้างโลกจากเส้นทาง');if(!open)return;build();$('v3ld').hidden=true;t0=last=performance.now();slow=ac=an=0;raf=requestAnimationFrame(frame);A.log('เปิดมุมมอง 3D · '+cfg.q)}
   catch(e){A.log('3D: '+e.message);close('เปิด 3D ไม่ได้: '+e.message)}finally{busy=false}}
@@ -68,7 +111,9 @@ function frame(t){if(!open)return;raf=requestAnimationFrame(frame);const raw=(t-
   if($('modal').classList.contains('show'))return;
   const dt=cl(raw,0,.1),s=A.st,on=s.running&&!s.auto,tv=on?s.phys.v:0;/* the ride advances 10 times a second: glide between those steps. Paused: brake to a stop in about two seconds;
      the few metres rolled on screen are given back while riding again, never by rolling backwards. */if(on)v+=(tv-v)*Math.min(1,dt*6);else v=v>.25?Math.max(0,v-4.2*dt):0;const T=pos();d+=v*dt;let e=T-d;if(Math.abs(e)>25){d=T;W.warm(d);W.jump()}else if(on)d+=e>0?e*Math.min(1,dt*2.5):Math.max(e*Math.min(1,dt*.6),-.4*v*dt);if(!W.loop)d=cl(d,0,route.total-.5);
-  const P=on?s.power:0,c=P>5?(s.cad||80):0,L=[{r:me,d,v,cad:c,eff:P/A.cfg.ftp}];
+  // A reported 0 rpm is coasting. Only estimate cadence for power-only data.
+  const P=on?s.power:0,hasCad=s.cad!=null&&Date.now()-s.cT<=3000;
+  const c=on&&hasCad?Math.max(0,s.cad):P>5?80:0,L=[{r:me,d,v,cad:c,eff:P/A.cfg.ftp}];
   if(cfg.bots)bots.forEach(b=>{/* companions hold a loose group, they do not affect speed */const o=b.off+3*Math.sin(t*.00011+b.ph);let q=d+o;q=W.loop?(q+route.total)%route.total:cl(q,0,route.total-1);L.push({r:b.r,d:q,v,cad:v>1?c||84:0,eff:b.w/2.6})});
   W.update(dt,L);mt+=raw;if(mt>.2){mt=0;mirror()}
   /* step quality down when slow; give up rather than starve the trainer link */if(t-t0<5000||KEEP)return;/* first seconds are shader compilation */if(raw<1){ac+=raw;an++}else if(++slow>6){tooSlow();return}if(ac>3){const f=an/ac;box.dataset.fps=Math.round(f);if(f<25&&eased<4){eased++;W.ease()}else if(f<10){if(++slow>3){tooSlow();return}}else slow=0;ac=an=0}}
