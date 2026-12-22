@@ -89,7 +89,7 @@ const loadJS=src=>new Promise((ok,no)=>{if(window.World3D)return ok();const s=do
 const pos=()=>scenic?A.st.phys.odo%route.total:A.st.phys.d;
 
 async function show(){if(open||busy)return;if(A.eink()){A.say('ธีม E-ink ใช้มุมมอง 3D ไม่ได้');return}open=busy=true;dom();document.body.style.overflow='hidden';
-  try{await loadJS('3d/world3d.js?v=5');if(!open)return;await World3D.loadAssets(ASSETS,p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
+  try{await loadJS('3d/world3d.js?v=6');if(!open)return;await World3D.loadAssets(ASSETS,p=>{if(box){$('v3lt').textContent='กำลังโหลดโมเดลและพื้นผิว '+Math.round(p*100)+'%';$('v3lb').style.width=p*100+'%'}});if(!open)return;
     if(cfg.tt==='canyon'){
       $('v3lt').textContent='กำลังโหลด Canyon TT…';
       try{await World3D.loadCanyon(ASSETS)}
