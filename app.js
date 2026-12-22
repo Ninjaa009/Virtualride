@@ -60,7 +60,7 @@ const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false};
 const wo={ev:null,segs:[],total:0,name:'',t:0,int:100,on:false,erg:true,lastW:null,lastWT:0,curI:-1,segIdx:0,cap:null,beepS:-1};
 
 /* ---------- drawer + tabs ---------- */
-const TABS=[['dev','อุปกรณ์'],['route','เส้นทาง'],['plan','แผนซ้อม'],['set','ค่าตั้ง'],['acct','บัญชี'],['hist','ประวัติ'],['diag','ตรวจระบบ']];
+const TABS=[['dev','อุปกรณ์'],['route','เส้นทาง'],['plan','แผนซ้อม'],['set','ค่าตั้ง'],['acct','บัญชี'],['prog','VO₂max'],['hist','ประวัติ'],['diag','ตรวจระบบ']];
 let drawerTab='dev';
 $('tabs').innerHTML=TABS.map(([id,t])=>'<button role="tab" id="tb-'+id+'" aria-selected="false">'+t+'</button>').join('');
 TABS.forEach(([id])=>$('tb-'+id).addEventListener('click',()=>openTab(id)));
@@ -72,7 +72,7 @@ $('menuBtn').addEventListener('click',()=>openDrawer());$('dwClose').addEventLis
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 
 /* ---------- settings ---------- */
-['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo()}else el.value=cfg[k]})});
+['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo();if(k==='rider')VO2.setCfg({kg:v})}else el.value=cfg[k]})});
 ['sim','loop','autop','autolap','sound'].forEach(k=>{const el=$(k);el.checked=!!cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;saveCfg();lastSentT=0;chips()})});
 $('theme').value=cfg.theme||'dark';$('theme').addEventListener('change',()=>{cfg.theme=$('theme').value;saveCfg();applyTheme()});
 $('mapst').value=cfg.mapst;$('mapst').addEventListener('change',()=>{cfg.mapst=$('mapst').value;saveCfg();setTiles()});
@@ -451,6 +451,7 @@ $('fin').addEventListener('click',()=>{
   const L=st.laps.length?st.laps:[0];
   $('laps').innerHTML='<tr><th>#</th><th>TIME</th><th>KM</th><th>AVG W</th><th>NP</th><th>HR</th></tr>'+L.map((a,i)=>{const b=i+1<L.length?L[i+1]:sm.length,seg=sm.slice(a,b);if(!seg.length)return'';const ls=VR.stats(seg,cfg.ftp);
     return '<tr><td>'+(i+1)+'</td><td>'+ms(ls.t)+'</td><td>'+ls.km.toFixed(2)+'</td><td>'+Math.round(ls.ap)+'</td><td>'+Math.round(ls.np)+'</td><td>'+(ls.ahr?Math.round(ls.ahr):'—')+'</td></tr>'}).join('');
+  try{vo2Ride()}catch(e){log('VO2max: '+e.message)}
   $('modal').classList.add('show');requestAnimationFrame(()=>drawScatter(sm,s.a1));
   saveRide().then(()=>{if(up.auto&&(up.toS||up.toI))uploadAll()})});
 function drawScatter(sm,fitL){
@@ -563,8 +564,26 @@ async function listRides(){
       ub.disabled=false;badges();say2(out.length?out.join(' · '):'อัปโหลดครบแล้ว')});
     mk('ลบ',async e=>{const x=e.currentTarget;
       if(!x.dataset.c){x.dataset.c=1;x.textContent='แตะอีกครั้งเพื่อลบถาวร';setTimeout(()=>{delete x.dataset.c;x.textContent='ลบ'},4000);return}
-      try{await rideDel(r.id)}catch(err){}listRides()},'dng');
+      try{await rideDel(r.id);VO2.remove('vr'+r.id)}catch(err){}listRides()},'dng');
     it.append(hd,row,msg);L.appendChild(it)}}
+
+/* ---------- VO2max (vo2.js, log shared with Treadmill Control) ---------- */
+const vo2kg=()=>VO2.cfg().kg||cfg.rider;
+function vo2Add(id,name,pts){                     // pts: [sec, W, HR]
+  return VO2.session({t:pts.map(p=>p[0]),w:pts.map(p=>p[1]),hr:pts.map(p=>p[2]||0)},{id:'vr'+id,sport:'bike',at:id*1000,kg:vo2kg(),src:'vr',name})}
+function vo2Ride(){const sm=st.samples,x=vo2Add(sm[0][0],'Virtual Ride'+(st.route?' · '+st.route.name:''),sm.map(s=>[s[0],s[6],s[7]]));
+  if(x.e&&!(st.demo&&!st.tDev))VO2.add(x.e);
+  const l=x.e?VO2.line(x.e):{v:'–',t:x.why};$('vo2v').textContent=l.v;$('vo2t').textContent=l.t}
+let vo2Old=false;
+async function vo2Local(){                         // rides already saved on this device, once per visit
+  if(vo2Old)return;vo2Old=true;try{const have=new Set(VO2.list().map(e=>e.id));
+    for(const r of await rideAll()){if(have.has('vr'+r.id))continue;try{const x=vo2Add(r.id,r.name,readRideReport(r.fit).points.map(p=>[p.t,p.pw,p.hr]));if(x.e)VO2.add(x.e)}catch(e){}}}catch(e){}}
+async function openProg(){await vo2Local();
+  VO2.panel($('vo2p'),{kg:()=>cfg.rider,get:p=>jfetch('https://intervals.icu/api/v1/'+p,{headers:icuAuth()}),nokey:()=>up.ikey?null:'ใส่ API Key ของ intervals.icu ในแท็บบัญชีก่อน จึงจะดึงประวัติได้',
+    pal:()=>eink()?{ink:'#000',dim:'#222',line:'#cfcfcf',bike:'#000',run:'#000',mono:true}:{ink:C.ink,dim:C.mute,line:C.grid,bike:C.pwr.c,run:C.thr}})}
+$('tb-prog').addEventListener('click',openProg);
+$('vo2go').addEventListener('click',()=>{$('modal').classList.remove('show');openDrawer('prog');openProg()});
+$('vo2csv').addEventListener('click',()=>saveFile(new File([VO2.csv()],'vo2max_'+ymd(new Date())+'.csv',{type:'text/csv'}),t=>say(t)));
 
 /* ---------- uploads + accounts ---------- */
 const REDIR=location.origin+location.pathname;

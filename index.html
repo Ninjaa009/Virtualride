@@ -374,6 +374,11 @@ button.dng{color:var(--bad)}
         <p class="note" id="upnote">คีย์ทั้งหมดเก็บในเครื่องนี้เท่านั้น</p>
       </section>
 
+      <section class="pane" id="pn-prog">
+        <div class="grp"><h3>VO₂max · ปั่น + วิ่ง</h3><div id="vo2p"></div>
+          <div class="row"><button id="vo2csv">SAVE CSV</button></div></div>
+      </section>
+
       <section class="pane" id="pn-hist">
         <div class="grp"><h3>Saved rides <span id="hcount"></span></h3><div class="lst" id="hlist"></div>
           <p class="note" id="hnote">ทุกครั้งที่กด FINISH แอปจะเก็บไฟล์ FIT ไว้ในเครื่องนี้ จนกว่าจะลบเอง</p></div>
@@ -419,6 +424,7 @@ button.dng{color:var(--bad)}
   <div class="card">
     <div><h2 id="mt">RIDE SUMMARY</h2><div class="sub" id="msub"></div></div>
     <div class="kpi" id="kpi"></div>
+    <section><h2>VO₂MAX <span class="num" id="vo2v" style="font-size:22px;letter-spacing:0;margin-left:8px">–</span></h2><p class="note" id="vo2t"></p><div class="row"><button id="vo2go">ดู Progress</button></div></section>
     <section><h2>DFA α1 เทียบกำลังปั่น</h2><div class="scat" id="power-fit"><svg width="100%" height="100%" aria-label="DFA α1 เทียบกำลังเฉลี่ยสองนาที"></svg></div><p class="note" id="power-note"></p></section>
     <div class="two">
       <div class="zb"><span class="k">POWER ZONES · FTP</span><div id="zp"></div></div>
@@ -455,6 +461,7 @@ button.dng{color:var(--bad)}
 <script src="core.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d1"></script>
-<script src="app.js?v=3d1"></script>
+<script src="vo2.js?v=1"></script>
+<script src="app.js?v=vo1"></script>
 </body>
 </html>

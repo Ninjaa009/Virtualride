@@ -7,6 +7,7 @@ Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has 
 - `index.html` — layout and styles (instrument-panel UI)
 - `core.js` — pure functions: route/physics, NP/TSS/IF, zones, DFA α1, FIT encoder, BLE parsers, intervals.icu workout parser (node-testable)
 - `app.js` — controller: Bluetooth, ride loop, workouts, uploads, history, diagnostics
+- `vo2.js` — VO₂max estimate, trend, chart and intervals.icu backfill. Treadmill Control (`Ninjaa009/treadmil`) carries an exact copy; both apps share the log `vo2_log` / settings `vo2_cfg` in localStorage (same origin). Change it here first, then copy
 
 ## Features
 - **Power source:** connect a smart trainer through FTMS (ERG + Sim with grade, Crr, wind) or a standalone power meter through the standard Bluetooth Cycling Power service; auto-reconnect; built-in trainer test (ERG 150 W / Sim 5%)
