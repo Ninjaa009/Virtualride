@@ -122,14 +122,14 @@ button.dng{color:var(--bad)}
 <div class="bak" id="bak"><span id="baktxt"></span><button id="bakRest">RESTORE · ปั่นต่อ</button><button id="bakSave">SAVE FIT</button><button id="bakDrop">ทิ้ง</button></div>
 
 <style>
-.main{flex:1;min-height:0;display:grid;gap:8px;padding:8px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr)}
+.main{flex:1;min-height:0;overflow-y:auto;display:grid;gap:8px;padding:8px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr)}
 .hero{grid-column:1;grid-row:1;padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
 .tiles{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .seg{grid-column:1/-1;grid-row:2}
 .low{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;min-height:0}
 @media(max-width:899px),(orientation:portrait){
   body{overflow:auto}.app{height:auto;min-height:100dvh}
-  .main{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .main{overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}
   .hero,.tiles,.seg,.low{grid-column:1;grid-row:auto}
   .low{grid-template-columns:minmax(0,1fr)}.low>.panel{min-height:240px}.low>.mapp{min-height:320px}}
 @media(max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
