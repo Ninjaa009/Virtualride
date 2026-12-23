@@ -2,22 +2,51 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <math.h>
 
-// app -> M5: 'V', version 1, power int16 W, cadence uint8 rpm, speed uint16 0.01 km/h (little endian)
-struct Ride { int16_t power = 0; uint8_t cad = 0; uint16_t speed = 0; };
-static const size_t RIDE_LEN = 7;
+struct Ride { int16_t power = 0; uint8_t cad = 0; uint16_t speed = 0; };  // W, rpm, 0.01 km/h
 
-inline bool parseRide(const uint8_t *b, size_t n, Ride &r) {
-  if (n < RIDE_LEN || b[0] != 'V' || b[1] != 1) return false;
-  int p = (int16_t)(b[2] | (b[3] << 8));
-  if (p < 0) p = 0;
-  if (p > 2500) p = 2500;
-  r.power = (int16_t)p;
-  r.cad = b[4] > 220 ? 220 : b[4];
-  uint16_t s = (uint16_t)(b[5] | (b[6] << 8));
-  r.speed = s > 15000 ? 15000 : s;
-  return true;
-}
+// Speed from power on a flat road, the same formula as VR.step in core.js (and Speed.java of the Android bridge):
+// m*1.03*dv/dt = 0.976*P/v - m*g*Crr - 0.5*rho*CdA*v^2, in steps of at most 0.05 s, with the app's rule that three
+// seconds without power and cadence is a stop.
+class Speed {
+ public:
+  double set[4] = {70, 9, 0.32, 0.004};  // rider kg, bike kg, CdA, Crr
+
+  bool put(const double (&x)[4]) {  // all four within Virtualride's limits, or nothing changes
+    static const double lo[4] = {30, 3, 0.15, 0.002}, hi[4] = {200, 30, 0.6, 0.012};
+    for (int i = 0; i < 4; i++) if (!(x[i] >= lo[i] && x[i] <= hi[i])) return false;
+    for (int i = 0; i < 4; i++) set[i] = x[i];
+    return true;
+  }
+
+  void reset() { v_ = 0; last_ = idle_ = 0; }
+
+  double step(double watts, double rpm, uint64_t us) {  // km/h
+    double dt = last_ ? (us - last_) / 1e6 : 0;
+    if (dt > 5) dt = 5;
+    last_ = us;
+    if (watts <= 0 && (v_ < 1.5 || rpm <= 0)) {
+      if (!idle_) idle_ = us;
+      if (us - idle_ > 3000000) { v_ = 0; return 0; }
+    } else idle_ = 0;
+    if (dt <= 0) return v_ * 3.6;
+    double m = set[0] + set[1];
+    int n = (int)ceil(dt / 0.05);
+    if (n < 1) n = 1;
+    double h = dt / n;
+    for (int k = 0; k < n; k++) {
+      double f = watts * 0.976 / (v_ > 1 ? v_ : 1) - m * 9.81 * set[3] - 0.5 * 1.2 * set[2] * v_ * v_;
+      v_ += f / (m * 1.03) * h;
+      if (v_ < 0) v_ = 0;
+    }
+    return v_ * 3.6;
+  }
+
+ private:
+  double v_ = 0;
+  uint64_t last_ = 0, idle_ = 0;
+};
 
 // Cycling Power Measurement (0x2A63). The profile carries cadence and speed as
 // "how many turns, and when was the last one", so turns are counted from rpm and km/h.
@@ -66,7 +95,7 @@ class PowerMeter {
   int16_t power_ = 0;
 };
 
-// What the trainer says: FTMS Indoor Bike Data (0x2AD2) or Cycling Power Measurement (0x2A63).
+// What the trainer or power meter says: FTMS Indoor Bike Data (0x2AD2) or Cycling Power Measurement (0x2A63).
 class TrainerData {
  public:
   Ride ride;

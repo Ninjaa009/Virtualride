@@ -27,8 +27,7 @@ int main() {
   OK(NimBLEDevice::adv.on && !NimBLEDevice::adv.d.u.count("1826"), "advertises as a power meter only, no trainer chosen");
   OK(!NimBLEDevice::scan.isScanning(), "does not scan without a reason");
   join(WATCH, 100); ch("1818", "2A63").clientSubs(WATCH, true); run(1500); OK(LED == 50, "blue: watch, no numbers"); OK(NimBLEDevice::adv.on, "advertises again after the watch joined");
-  join(APP_, 180); ch(SVC_UUID, RIDE_UUID).clientWrites(APP_, {'V', 1, 180, 0, 90, 0x10, 0x0e}); run(1100); OK(watts() == 180 && LED == (40 << 8), "1.0 behaviour: the app's numbers reach the watch, green");
-  run(5000); OK(watts() == 0, "a silent app means zero");
+  join(APP_, 180); run(1100); OK(!NimBLEDevice::srv.s[SVC_UUID].c.count("56520002-4d35-4000-8000-566972747561"), "takes no numbers from the app");
   join(PAGE, 23); ch(SVC_UUID, EVT_UUID).clientSubs(PAGE, true); page(PAGE); kickr.awake = true;
   ch(SVC_UUID, CMD_UUID).clientWrites(PAGE, B("SCAN")); run(13000); std::string s = page(PAGE);
   OK(has(s, "\"n\":\"KICKR CORE 12\"") && has(s, "\"n\":\"PM\"") && has(s, "{\"scan\":0}\n"), "page gets the list in 20-byte pieces, name made safe");
@@ -37,9 +36,8 @@ int main() {
   ch(SVC_UUID, CMD_UUID).clientWrites(PAGE, B("USE e1:22:33:44:55:66 1 KICKR CORE 12\n")); run(4000);
   OK(kickr.linked && link_ == L_OK, "connects to the chosen trainer"); OK(NVS["addr"] == "e1:22:33:44:55:66" && NVS["type"] == "1", "remembers it");
   OK(NimBLEDevice::srv.on.size() == 3 || NimBLEDevice::adv.on, "advertising follows the free places"); OK(NimBLEDevice::adv.d.u.count("1826"), "now also a smart trainer");
-  OK(watts() == 210 && LED == (40 << 8), "trainer's watts reach the watch, green"); s = page(PAGE); OK(has(s, "\"s\":\"trainer\"") && has(s, "\"p\":210,\"c\":89,\"k\":34.5") && has(s, "\"e\":1"), "page shows live numbers");
+  OK(watts() == 210 && LED == (40 << 8), "trainer's watts reach the watch, green"); s = page(PAGE); OK(has(s, "\"s\":\"trainer\"") && has(s, "\"p\":210,\"c\":89,\"k\":") && !has(s, "34.5") && has(s, "\"q\":[70,9,0.32,0.004]}") && has(s, "\"e\":1"), "page shows live numbers");
   OK(ch("1826", "2ACC").val == Bytes({1, 2, 3, 4, 5, 6, 7, 8}) && ch("1826", "2AD8").val[2] == 0x98, "trainer's features copied");
-  ch(SVC_UUID, RIDE_UUID).clientWrites(APP_, {'V', 1, 99, 0, 90, 0, 0}); run(1100); OK(watts() == 210, "the app's echo is ignored while the trainer is connected");
   auto &C = ch("1826", "2AD9"); auto &I = ch("1826", "2AD2"); C.clientSubs(APP_, true); I.clientSubs(APP_, true); run(1000);
   OK(I.got[APP_].size() >= 4 && I.got[APP_].back() == Bytes({0x44, 0, 0x7a, 0x0d, 178, 0, 210, 0}), "bike data passed on unchanged");
   C.clientWrites(APP_, {0}); run(100); C.clientWrites(APP_, {7}); run(100); C.clientWrites(APP_, {5, 150, 0}); run(100);
@@ -52,9 +50,13 @@ int main() {
   cmds.clear(); NimBLEDevice::srv.leave(APP_); run(10000); OK(cmds == std::vector<Bytes>({{1}}), "app gone: brake released once"); run(10000); OK(cmds.size() == 1 && watts() == 210, "watch goes on without the app");
   pedal = false; run(5000); OK(watts() == 0 && kickr.linked, "trainer silent: zero, stays connected"); pedal = true;
   BTN = true; run(200); BTN = false; run(1200); OK(testing && LED == (30 << 16 | 40), "short press: test numbers"); BTN = true; run(200); BTN = false; run(1200); OK(!testing && watts() == 210, "short press again: real numbers");
-  NimBLEDevice::srv.leave(PAGE); usbOut.clear(); usbIn = "HI\r\n"; run(1200); OK(has(usbOut, "~{\"v\":\"1.1\"") && has(usbOut, "\n"), "page over USB"); run(13000); usbOut.clear(); run(3000); OK(usbOut.empty(), "USB goes quiet when the page leaves");
+  NimBLEDevice::srv.leave(PAGE); usbOut.clear(); usbIn = "HI\r\n"; run(1200); OK(has(usbOut, "~{\"v\":\"1.2\"") && has(usbOut, "\n"), "page over USB"); run(13000); usbOut.clear(); run(3000); OK(usbOut.empty(), "USB goes quiet when the page leaves");
   usbIn = "SCAN\nUSE c1:22:33:44:55:77 1 PM\n"; run(6000); OK(meter2.linked && !kickr.linked && !hasControl, "change to a power meter over USB");
   uint16_t cr = 0; double at = 0; each = [&] { if (T % 700 == 0) { cr++; at = T * 1.024; } if (T % 500 == 0) meter2.s["1818"].c["2A63"].send({0x20, 0, 0xfa, 0, (uint8_t)cr, (uint8_t)(cr >> 8), (uint8_t)(uint16_t)at, (uint8_t)((uint32_t)at >> 8)}); }; run(6000); OK(watts() == 250 && trainer.ride.cad >= 85 && trainer.ride.cad <= 87, "power meter: watts and cadence");
+  auto wheel = [] { auto &v = ch("1818", "2A63").val; return v[4] | v[5] << 8 | v[6] << 16; };
+  usbIn = "SET 66.5 8 0.3 0.005\nSET 66.5 8 9 0.005\nSET x\n"; run(1200); OK(speed.set[0] == 66.5 && speed.set[2] == 0.3 && NVS["body"] == "66.5 8 0.3 0.005", "weights kept, wrong ones refused");
+  usbIn = "SET 70 9 0.32 0.004\n"; run(90000); int w0 = wheel(); run(10000); double kmh = (wheel() - w0) * 2.105 / 10 * 3.6; printf("     250 W: %.1f km/h by the wheel turns the watch counts\n", kmh); OK(kmh > 36 && kmh < 39.5, "power meter: speed worked out from the watts");
+  auto was = each; each = nullptr; run(9000); w0 = wheel(); run(5000); OK(wheel() == w0, "stopped: no wheel turns"); each = was; run(3000);
   BTN = true; run(5500); OK(LED == (60 << 16), "hold 5 s: red"); BTN = false; run(1500); OK(!meter2.linked && !getTarget().set() && NVS["addr"].empty() && link_ == L_NONE && !testing, "trainer forgotten, test mode not touched"); OK(!NimBLEDevice::adv.d.u.count("1826"), "power meter only again");
   // power cut: starts with the remembered trainer
   NVS["addr"] = kickr.addr; NVS["type"] = "1"; NVS["name"] = "KICKR"; setup(); run(3000); OK(kickr.linked, "after power-on connects by itself");

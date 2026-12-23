@@ -19,10 +19,11 @@ button{min-height:48px;padding:10px 18px}button.q{background:none;color:var(--fg
 dl{margin:0}dl div{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}dt{width:110px;flex:none;color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 #list{list-style:none;padding:0;margin:14px 0 0}#list li{margin:0 0 8px}#list button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:none;color:var(--fg);border:1px solid var(--mut)}
 #list button.on{border:2px solid var(--acc)}#list small{color:var(--mut);font-weight:400;flex:none}#msg{min-height:26px;margin:14px 0 0}
+.four{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 14px}.four label{color:var(--mut);font-size:14px}.four input{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;font:inherit;font-size:16px;color:var(--fg);background:none;border:1px solid var(--mut);border-radius:4px}.four input:invalid{border-color:#d83a2e}
 </style></head>
 <body><main>
 <h1>ตั้งค่า VRide M5</h1>
-<p class="mut" id="lead">เลือก Smart Trainer ครั้งเดียว M5 จะจำไว้และต่อเองทุกครั้งที่เสียบไฟ</p>
+<p class="mut" id="lead">เลือก power meter หรือเทรนเนอร์ครั้งเดียว M5 จะจำไว้และต่อเองทุกครั้งที่เสียบไฟ</p>
 <div class="row" id="join">
 <button id="ble">เชื่อมต่อผ่าน Bluetooth</button>
 <button id="usb" class="q">เชื่อมต่อผ่านสาย USB</button>
@@ -30,15 +31,20 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid 
 <p id="msg" role="status" aria-live="polite"></p>
 <section id="on" hidden>
 <div class="live"><div><b id="p">--</b><span>วัตต์</span></div><div><b id="c">--</b><span>rpm</span></div><div><b id="k">--</b><span>km/h</span></div></div>
-<dl><div><dt>เทรนเนอร์</dt><dd id="tr">–</dd></div><div><dt>Apple Watch</dt><dd id="wa">–</dd></div><div><dt>Virtualride</dt><dd id="ap">–</dd></div></dl>
-<h2>เลือกเทรนเนอร์</h2>
-<div class="row"><button id="scan">ค้นหาเทรนเนอร์</button><button id="forget" class="q" hidden>เลิกใช้เทรนเนอร์นี้</button></div>
+<dl><div><dt>รับจาก</dt><dd id="tr">–</dd></div><div><dt>ส่งต่อให้</dt><dd id="wa">–</dd></div></dl>
+<h2>เลือก power meter หรือเทรนเนอร์</h2>
+<div class="row"><button id="scan">ค้นหา</button><button id="forget" class="q" hidden>เลิกใช้ตัวนี้</button></div>
 <ul id="list"></ul>
+<section id="body" hidden><h2>ค่าคิดความเร็ว</h2>
+<p>M5 คิดความเร็วจากวัตต์ด้วยสูตรเดียวกับ Virtualride แบบทางราบ ใส่ให้ตรงกับแท็บตั้งค่าในแอป</p>
+<div class="four"><label>น้ำหนักตัว (kg)<input id="q0" type="number" inputmode="decimal" min="30" max="200" step="0.1"></label><label>น้ำหนักจักรยาน (kg)<input id="q1" type="number" inputmode="decimal" min="3" max="30" step="0.1"></label><label>CdA (m²)<input id="q2" type="number" inputmode="decimal" min="0.15" max="0.6" step="0.01"></label><label>Crr<input id="q3" type="number" inputmode="decimal" min="0.002" max="0.012" step="0.0005"></label></div>
+<div class="row"><button id="save" class="q">บันทึก</button></div></section>
 <h2>ทดสอบกับนาฬิกา</h2>
 <div class="row"><button id="test" class="q">ส่งค่าจำลอง 150 W</button></div>
-<h2>ใช้กับแอป Virtualride</h2>
-<p>ในแอป กด <b>เชื่อมต่อ Smart Trainer</b> แล้วเลือก <b>VRide M5</b> แทนชื่อเทรนเนอร์ แอปยังคุม ERG และความชันได้ ส่วนนาฬิกาได้ค่าจาก M5 เอง ไม่ต้องกดเชื่อมต่อ M5 / e-reader อีก</p>
+<h2>ต่อนาฬิกาและ Virtualride</h2>
+<ul><li><b>Apple Watch:</b> Settings → Bluetooth แล้วแตะ <b>VRide M5</b></li>
+<li><b>Virtualride:</b> เปิดเมนูอุปกรณ์ กด <b>เชื่อมต่อ Power Meter</b> หรือ <b>Smart Trainer</b> แล้วเลือก <b>VRide M5</b> ถ้า M5 ต่อ Smart Trainer อยู่ แอปยังคุม ERG และความชันได้</li></ul>
 </section>
 <p style="margin-top:32px"><a href="./">หน้าติดตั้งและสีไฟ</a> · <a href="../">แอป Virtualride</a></p>
 </main>
-<script src="ui.js?v=1"></script></body></html>
+<script src="ui.js?v=2"></script></body></html>

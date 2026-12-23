@@ -1,7 +1,7 @@
 // Virtualride bridge for M5Stack Atom Lite.
-//   trainer -> M5 -> Apple Watch (as a power meter) and Virtualride (as a smart trainer, ERG and slope passed on), or
-//   Virtualride -> M5 -> Apple Watch, when no trainer is chosen here.
-// The trainer is chosen on the web page m5/ui.html, over Bluetooth or the USB cable.
+//   power meter or trainer -> M5 -> Apple Watch and Virtualride
+// Both see a power meter; a smart trainer is also shown as one, so that Virtualride's ERG and slope are passed on.
+// The source is chosen on the web page m5/ui.html, over Bluetooth or the USB cable.
 //
 // Three threads: loop() talks to the watch, the app and the page; trainerTask() talks to the trainer and may wait for it;
 // Bluetooth callbacks only put things in the boxes below.
@@ -14,12 +14,11 @@
 #include <vector>
 #include "bridge.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2"
 #define LED_PIN 27
 #define BTN_PIN 39
 #define NAME "VRide M5"
 #define SVC_UUID "56520001-4d35-4000-8000-566972747561"
-#define RIDE_UUID "56520002-4d35-4000-8000-566972747561"
 #define STAT_UUID "56520003-4d35-4000-8000-566972747561"
 #define CMD_UUID "56520004-4d35-4000-8000-566972747561"
 #define EVT_UUID "56520005-4d35-4000-8000-566972747561"
@@ -51,9 +50,8 @@ static Box<std::string, 8> orders; // from the web page
 struct Target { std::string addr, name; uint8_t type = 0; bool set() const { return !addr.empty(); } };
 static std::mutex mTarget, mData;
 static Target target;              // mTarget
-static Ride appRide;               // mData
 static TrainerData trainer;        // mData
-static std::atomic<uint32_t> appAt{0}, testFrom{0}, letGoAt{0}, findUntil{0}, serialUntil{0};
+static std::atomic<uint32_t> testFrom{0}, letGoAt{0}, findUntil{0}, serialUntil{0};
 static std::atomic<bool> testing{false}, retarget{false}, advDirty{false}, advHold{false}, seen{false}, hasControl{false};
 enum Link : uint8_t { L_NONE, L_LOOK, L_OK };
 static std::atomic<uint8_t> link_{L_NONE};
@@ -75,6 +73,7 @@ static NimBLECharacteristic *cpm, *stat_, *evt, *ibd, *fcp, *fFeature, *fResist,
 static NimBLEClient *cli;
 static NimBLERemoteCharacteristic *rFcp;
 static PowerMeter meter;
+static Speed speed;  // only loop()
 
 static Target getTarget() { std::lock_guard<std::mutex> l(mTarget); return target; }
 static void setTarget(const Target &t) {
@@ -112,17 +111,6 @@ class SubCb : public NimBLECharacteristicCallbacks {
   Subs &s_;
 };
 static SubCb watchCb(watchers), pageCb(pages);
-
-class RideCb : public NimBLECharacteristicCallbacks {
-  void onWrite(NimBLECharacteristic *ch, NimBLEConnInfo &) override {
-    NimBLEAttValue v = ch->getValue();
-    Ride r;
-    if (!parseRide(v.data(), v.size(), r)) return;
-    { std::lock_guard<std::mutex> l(mData); appRide = r; }
-    appAt = millis() | 1;
-    if (link_ != L_OK) testing = false;  // real data always wins
-  }
-} rideCb;
 
 class CmdCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *ch, NimBLEConnInfo &) override {
@@ -306,6 +294,14 @@ static void obey(std::string s, bool usb) {
   else if (s == "FORGET") setTarget(Target());
   else if (s == "TEST 1") { testing = true; testFrom = millis(); }
   else if (s == "TEST 0") testing = false;
+  else if (s.rfind("SET ", 0) == 0) {  // rider kg, bike kg, CdA, Crr
+    double x[4];
+    if (sscanf(s.c_str() + 4, "%lf %lf %lf %lf", x, x + 1, x + 2, x + 3) != 4 || !speed.put(x)) return;
+    Preferences p;
+    p.begin("vride", false);
+    p.putString("body", s.c_str() + 4);
+    p.end();
+  }
   else if (s.rfind("USE ", 0) == 0 && s.size() >= 23 && s[21] == ' ' && (s[22] == '0' || s[22] == '1')) {
     Target t;
     t.addr = s.substr(4, 17);
@@ -357,6 +353,8 @@ void setup() {
     target.addr = p.getString("addr", "").c_str();
     target.name = p.getString("name", "").c_str();
     target.type = p.getUChar("type", 0);
+    double x[4];
+    if (sscanf(p.getString("body", "").c_str(), "%lf %lf %lf %lf", x, x + 1, x + 2, x + 3) == 4) speed.put(x);
     p.end();
   }
 
@@ -398,7 +396,6 @@ void setup() {
   dis->createCharacteristic("2A26", R)->setValue(VERSION);
 
   NimBLEService *app = srv->createService(SVC_UUID);
-  app->createCharacteristic(RIDE_UUID, W | WN)->setCallbacks(&rideCb);
   stat_ = app->createCharacteristic(STAT_UUID, R | N);
   const uint8_t s0[3] = {0, 0, 0};
   stat_->setValue(s0, 3);
@@ -433,19 +430,17 @@ void loop() {
   std::string s;
   while (orders.take(s)) obey(s, false);
 
-  uint32_t at = appAt;
-  bool appLive = at && (int32_t)(now - at) < (int32_t)STALE_MS, bikeLive;
-  Ride r, bike;
+  bool own = link_ == L_OK, live;
+  Ride r;
   {
     std::lock_guard<std::mutex> l(mData);
     trainer.expire(now, STALE_MS);
-    bikeLive = link_ == L_OK && trainer.hasPower;
-    bike = trainer.ride;
-    if (appLive) r = appRide;
+    live = own && trainer.hasPower;
+    if (own) r = trainer.ride;
   }
-  // with a trainer of its own the app's numbers are only an echo of what was sent to it
-  bool own = link_ == L_OK, live = own ? bikeLive : appLive;
-  if (own) r = bike;
+  // a power meter has no speed, and a trainer's depends on the gear, so it is always worked out from the watts
+  if (own) r.speed = (uint16_t)lround(speed.step(r.power, r.cad, esp_timer_get_time()) * 100);
+  else speed.reset();
   if (testing) { r.power = 150 + (int)(15 * sin(now / 4000.0)); r.cad = 85; r.speed = 3000; }
   meter.step(r, esp_timer_get_time());
 
@@ -465,10 +460,10 @@ void loop() {
     stat_->notify();
     if (pages.count() || (int32_t)(serialUntil - now) > 0) {
       Target t = getTarget();
-      char j[230];
-      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d}",
-               testing ? "test" : own ? "trainer" : appLive ? "app" : "none", r.power, r.cad, r.speed / 100.0, w, (int)link_, t.name.c_str(), t.addr.c_str(),
-               (int)hasControl, (int)(ctlConn != NONE));
+      char j[300];
+      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d,\"q\":[%.4g,%.4g,%.4g,%.4g]}",
+               testing ? "test" : own ? "trainer" : "none", r.power, r.cad, r.speed / 100.0, w, (int)link_, t.name.c_str(), t.addr.c_str(),
+               (int)hasControl, (int)(ctlConn != NONE), speed.set[0], speed.set[1], speed.set[2], speed.set[3]);
       say(j);
     }
   }
@@ -487,6 +482,6 @@ void loop() {
   else if (live) led(45, 25, 0);                                  // yellow: numbers, no watch
   else if (look) (now / 400) % 2 ? led(25, 25, 25) : led(0, 0, 0);// blinking white: looking for the trainer
   else if (w || own) led(0, 0, 50);                               // blue: connected, no numbers yet
-  else (now / 700) % 2 ? led(0, 0, 50) : led(0, 0, 0);            // blinking blue: waiting
+  else (now / 700) % 2 ? led(0, 0, 50) : led(0, 0, 0);            // blinking blue: nothing chosen
   delay(10);
 }
