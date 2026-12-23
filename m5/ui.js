@@ -15,7 +15,9 @@ function line(l){if(!send)return;if(l[0]==='~')l=l.slice(1);let o;try{o=JSON.par
 
 function show(){const on=!!send&&!!st;$('on').hidden=!on;$('join').hidden=!!send;$('lead').hidden=!!send;if(!on)return;
   const live=st.s!=='none';$('p').textContent=live?st.p:'--';$('c').textContent=live?st.c:'--';$('k').textContent=live?(+st.k).toFixed(1):'--';
-  $('tr').textContent=!st.ta?'ยังไม่ได้เลือก':st.t===2?st.tn+' · ต่อแล้ว'+(st.e?' · คุม ERG ได้':''):'กำลังหา '+st.tn+'… หมุนบันไดให้ตื่น';
+  $('tr').textContent=!st.ta?'ยังไม่ได้เลือก':st.t===2?st.tn+' · ต่อแล้ว'+'':'กำลังหา '+st.tn+'… หมุนบันไดให้ตื่น';
+  const y=st.y??(st.e?2:0);$('kd').textContent=st.ta&&y?['','Power Meter','Smart Trainer'][y]:'รับจาก';$('mrow').hidden=!(st.e&&st.m>=0);
+  $('mo').textContent=st.m===5?'ERG '+st.mv+' W · ทำงานอยู่':st.m===17?'ความชัน '+(st.mv/100).toFixed(1)+'% · ทำงานอยู่':st.m?'คุมแรงต้านอยู่':'ERG ปิดอยู่';
   $('wa').textContent=st.w||st.a?'ต่ออยู่ '+Math.max(1,st.w)+' เครื่อง':'รอนาฬิกาหรือ iPad มาต่อ';
   $('body').hidden=!st.q;if(st.q)st.q.forEach((v,i)=>{const e=$('q'+i);if(!dirty)e.value=v});
   $('forget').hidden=!st.ta;const t=st.s==='test';$('test').textContent=t?'หยุดค่าจำลอง':'ส่งค่าจำลอง 150 W';list()}

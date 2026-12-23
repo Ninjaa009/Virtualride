@@ -41,7 +41,9 @@ final class M5 {
     String version = "", source = "", sensor = "", sensorAddr = "";
     int power, cad, watchers, link; // link: 0 nothing chosen, 1 looking for it, 2 connected
     double kmh;
-    boolean erg, app;
+    boolean erg, app;               // the source takes ERG and slope; Virtualride is there to send them
+    int kind;                       // 0 not known yet, 1 power meter, 2 smart trainer
+    int mode = -1, modeValue;       // what the trainer agreed to: 0 nothing, 5 ERG in W, 0x11 slope in 0.01 %; -1 before firmware 1.3
     double[] body;                  // rider kg, bike kg, CdA, Crr; null before firmware 1.2
     private long heardAt;
 
@@ -179,7 +181,9 @@ final class M5 {
         line.reset();
         version = source = sensor = sensorAddr = "";
         body = null;
-        link = 0;
+        link = kind = 0;
+        mode = -1;
+        erg = app = false;
         try { if (g != null) { g.disconnect(); g.close(); } } catch (RuntimeException e) { /* Bluetooth is already off */ }
     }
 
@@ -200,7 +204,7 @@ final class M5 {
                 BluetoothGattService s = g.getService(SVC);
                 BluetoothGattCharacteristic e = s == null ? null : s.getCharacteristic(EVT);
                 BluetoothGattDescriptor x = e == null ? null : e.getDescriptor(CCCD);
-                if (x == null) { problem = "โปรแกรมใน M5 เป็นรุ่นเก่า · ลงรุ่น 1.2 จากคอมก่อน"; again(); return; }
+                if (x == null) { problem = "โปรแกรมใน M5 เป็นรุ่นเก่า · ลงรุ่น 1.3 จากคอมก่อน"; again(); return; }
                 cmd = s.getCharacteristic(CMD);
                 g.setCharacteristicNotification(e, true);
                 x.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
@@ -260,6 +264,9 @@ final class M5 {
             sensorAddr = o.optString("ta");
             erg = o.optInt("e") == 1;
             app = o.optInt("a") == 1;
+            kind = o.optInt("y", erg ? 2 : 0);
+            mode = o.optInt("m", -1);
+            modeValue = o.optInt("mv");
             JSONArray q = o.optJSONArray("q");
             body = q == null || q.length() != 4 ? null : new double[]{q.optDouble(0), q.optDouble(1), q.optDouble(2), q.optDouble(3)};
             wasFresh = true;

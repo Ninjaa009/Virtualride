@@ -14,7 +14,7 @@
 #include <vector>
 #include "bridge.h"
 
-#define VERSION "1.2"
+#define VERSION "1.3"
 #define LED_PIN 27
 #define BTN_PIN 39
 #define NAME "VRide M5"
@@ -56,6 +56,10 @@ static std::atomic<bool> testing{false}, retarget{false}, advDirty{false}, advHo
 enum Link : uint8_t { L_NONE, L_LOOK, L_OK };
 static std::atomic<uint8_t> link_{L_NONE};
 static std::atomic<uint16_t> ctlConn{NONE};
+enum Kind : uint8_t { K_UNKNOWN, K_METER, K_TRAINER };
+static std::atomic<uint8_t> kind{K_UNKNOWN};     // what the chosen source is, known once it was connected
+static std::atomic<uint8_t> modeOp{0}, askOp{0}; // the control command that the trainer said yes to, and the last one sent
+static std::atomic<int> modeVal{0}, askVal{0};   // ERG: W, slope: 0.01 %
 static std::atomic<int> ownWrites{0};  // answers that are for us, not for the app
 
 class Subs {
@@ -83,7 +87,9 @@ static void setTarget(const Target &t) {
   p.putString("addr", t.addr.c_str());
   p.putString("name", t.name.c_str());
   p.putUChar("type", t.type);
+  p.putUChar("kind", K_UNKNOWN);
   p.end();
+  kind = K_UNKNOWN;
   retarget = true;
   advDirty = true;
 }
@@ -156,6 +162,10 @@ static void onBike(NimBLERemoteCharacteristic *, uint8_t *b, size_t n, bool) {
 }
 static void onPower(NimBLERemoteCharacteristic *, uint8_t *b, size_t n, bool) { std::lock_guard<std::mutex> l(mData); trainer.cps(b, n, millis()); }
 static void onAnswer(NimBLERemoteCharacteristic *, uint8_t *b, size_t n, bool) {
+  if (n >= 3 && b[0] == 0x80 && b[2] == 1) {
+    if (b[1] == 0x01) modeOp = 0;
+    else if (b[1] == askOp) { modeVal = (int)askVal; modeOp = (uint8_t)askOp; }
+  }
   if (ownWrites > 0) { ownWrites--; return; }
   replies.put(pkt(b, n));
 }
@@ -164,6 +174,9 @@ static Pkt lastCmd;  // only trainerTask: the ERG or slope setting to give back 
 
 static bool tell(const uint8_t *b, size_t n, bool own) {
   if (!rFcp) return false;
+  if (n >= 3 && b[0] == 0x05) { askVal = (int16_t)(b[1] | (b[2] << 8)); askOp = 0x05; }
+  else if (n >= 5 && b[0] == 0x11) { askVal = (int16_t)(b[3] | (b[4] << 8)); askOp = 0x11; }
+  else if (b[0] >= 0x02 && b[0] <= 0x06) { askVal = 0; askOp = b[0]; }
   if (own) ownWrites++;
   bool ok = rFcp->writeValue(b, n, true);
   if (own && !ok) ownWrites--;
@@ -181,6 +194,7 @@ static void hangUp() {
   hasControl = false;
   rFcp = nullptr;
   ownWrites = 0;
+  modeOp = askOp = 0;
   if (cli && cli->isConnected()) cli->disconnect();
   std::lock_guard<std::mutex> l(mData);
   trainer.reset();
@@ -206,11 +220,19 @@ static bool dial(const Target &t) {
       if (k && k->subscribe(false, onAnswer)) { rFcp = k; hasControl = true; }
     }
   }
+  const uint8_t k = data ? K_TRAINER : K_METER;
   if (!data && (s = cli->getService("1818"))) {
     NimBLERemoteCharacteristic *c = s->getCharacteristic("2A63");
     data = c && c->subscribe(true, onPower);
   }
   if (!data) { hangUp(); return false; }
+  if (k != kind) {
+    kind = k;
+    Preferences p;
+    p.begin("vride", false);
+    p.putUChar("kind", k);
+    p.end();
+  }
   toTrainer.clear();
   if (hasControl && lastCmd.len && ctlConn != NONE) {  // back after a dropout in the middle of a ride
     const uint8_t ask[1] = {0x00}, go[1] = {0x07};
@@ -353,6 +375,7 @@ void setup() {
     target.addr = p.getString("addr", "").c_str();
     target.name = p.getString("name", "").c_str();
     target.type = p.getUChar("type", 0);
+    kind = p.getUChar("kind", K_UNKNOWN);
     double x[4];
     if (sscanf(p.getString("body", "").c_str(), "%lf %lf %lf %lf", x, x + 1, x + 2, x + 3) == 4) speed.put(x);
     p.end();
@@ -460,10 +483,11 @@ void loop() {
     stat_->notify();
     if (pages.count() || (int32_t)(serialUntil - now) > 0) {
       Target t = getTarget();
-      char j[300];
-      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d,\"q\":[%.4g,%.4g,%.4g,%.4g]}",
+      char j[340];
+      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d,\"q\":[%.4g,%.4g,%.4g,%.4g],\"y\":%d,\"m\":%d,\"mv\":%d}",
                testing ? "test" : own ? "trainer" : "none", r.power, r.cad, r.speed / 100.0, w, (int)link_, t.name.c_str(), t.addr.c_str(),
-               (int)hasControl, (int)(ctlConn != NONE), speed.set[0], speed.set[1], speed.set[2], speed.set[3]);
+               (int)hasControl, (int)(ctlConn != NONE), speed.set[0], speed.set[1], speed.set[2], speed.set[3],
+               (int)kind, (int)modeOp, (int)modeVal);
       say(j);
     }
   }

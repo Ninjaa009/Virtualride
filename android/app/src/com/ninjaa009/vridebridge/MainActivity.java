@@ -22,9 +22,11 @@ import java.util.*;
  */
 public final class MainActivity extends Activity implements M5.Listener {
     private static final int ASK = 1, ASK_BT = 2;
-    private static final String LOOKING = "กำลังค้นหา… หมุนบันไดให้ power meter ตื่น";
+    static final int METER = 1, TRAINER = 2;
+    private static final String[] KIND = {"รับจาก", "Power Meter", "Smart Trainer"};
     private M5 m;
-    private TextView power, cad, speed, inState, outState, note, pick, test;
+    private TextView power, cad, speed, inState, outState, inLabel, mode, note, trainer, meter, test;
+    private int wanted, others; // the kind that the list is for, and how many of the other kind went by
     private View buttons;
     private AlertDialog picker;
     private final List<M5.Sensor> sensors = new ArrayList<>();
@@ -96,10 +98,11 @@ public final class MainActivity extends Activity implements M5.Listener {
     private void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
     /* ---------- choosing the power meter: the board does the looking ---------- */
-    private void choose() {
+    private void choose(int kind) {
         closePicker();
+        wanted = kind;
         names = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
-        AlertDialog.Builder q = new AlertDialog.Builder(this).setTitle(LOOKING)
+        AlertDialog.Builder q = new AlertDialog.Builder(this).setTitle(looking())
                 .setAdapter(names, (d, i) -> { M5.Sensor s = sensors.get(i); m.use(s); toast("กำลังให้ M5 ต่อ " + title(s)); })
                 .setNegativeButton("ปิด", null).setPositiveButton("ค้นหาอีกครั้ง", null);
         if (m.link > 0) q.setNeutralButton("เลิกใช้ตัวเดิม", (d, w) -> m.forget());
@@ -114,7 +117,8 @@ public final class MainActivity extends Activity implements M5.Listener {
         if (picker == null) return;
         sensors.clear();
         names.clear();
-        picker.setTitle(LOOKING);
+        others = 0;
+        picker.setTitle(looking());
         picker.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
         m.scan();
         h.removeCallbacks(late);
@@ -122,11 +126,13 @@ public final class MainActivity extends Activity implements M5.Listener {
     }
     private final Runnable late = new Runnable() { @Override public void run() { scanEnded(); } };
 
+    private String looking() { return "กำลังค้นหา " + KIND[wanted] + "… หมุนบันไดให้ตื่น"; }
     private static String title(M5.Sensor s) { return s.name.isEmpty() ? "ไม่มีชื่อ " + s.addr : s.name; }
 
     @Override public void found(M5.Sensor s) {
         if (picker == null) return;
-        String t = title(s) + (s.trainer ? "\nSmart Trainer" : "\nPower Meter") + (s.rssi > -65 ? " · ใกล้" : "") + (s.addr.equals(m.sensorAddr) ? " · ใช้อยู่" : "");
+        if (s.trainer != (wanted == TRAINER)) { others++; return; }
+        String t = title(s) + (s.addr.equals(m.sensorAddr) ? "\nใช้อยู่" : s.rssi > -65 ? "\nอยู่ใกล้" : "");
         for (int i = 0; i < sensors.size(); i++) if (sensors.get(i).addr.equals(s.addr)) {
             if (s.name.isEmpty()) return;
             sensors.set(i, s);
@@ -141,7 +147,7 @@ public final class MainActivity extends Activity implements M5.Listener {
     @Override public void scanEnded() {
         h.removeCallbacks(late);
         if (picker == null) return;
-        picker.setTitle(sensors.isEmpty() ? "ไม่พบ · หมุนบันได และปิดแอปอื่นที่ต่อ power meter อยู่" : "แตะชื่อเพื่อเลือก");
+        picker.setTitle(!sensors.isEmpty() ? "แตะชื่อเพื่อเลือก" : others > 0 ? "ไม่พบ " + KIND[wanted] + " แต่พบ " + KIND[3 - wanted] + " · ลองอีกปุ่ม" : "ไม่พบ " + KIND[wanted] + " · หมุนบันได และปิดแอปอื่นที่ต่ออยู่");
         picker.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(true);
     }
 
@@ -250,7 +256,7 @@ public final class MainActivity extends Activity implements M5.Listener {
         l.setPadding(0, px(10), 0, px(10));
         TextView t = text(16, false, Gravity.START);
         t.setText(label);
-        l.addView(t, new LinearLayout.LayoutParams(px(84), ViewGroup.LayoutParams.WRAP_CONTENT));
+        l.addView(t, new LinearLayout.LayoutParams(px(112), ViewGroup.LayoutParams.WRAP_CONTENT));
         l.addView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return l;
     }
@@ -269,6 +275,11 @@ public final class MainActivity extends Activity implements M5.Listener {
         power.setIncludeFontPadding(false);
         power.setSingleLine();
         nums.addView(stat(power, "วัตต์"), lp(M, W, 0, 0, 0));
+        mode = text(Math.max(22, Math.min(34, col * .055f)), true, Gravity.CENTER);
+        mode.setPadding(px(18), px(4), px(18), px(4));
+        LinearLayout.LayoutParams mp = lp(W, W, 0, 10, 0);
+        mp.gravity = Gravity.CENTER_HORIZONTAL;
+        nums.addView(mode, mp);
         LinearLayout two = box(this, LinearLayout.HORIZONTAL);
         float small = Math.max(38, Math.min(76, col * .13f));
         cad = text(small, true, Gravity.CENTER);
@@ -285,12 +296,18 @@ public final class MainActivity extends Activity implements M5.Listener {
         ctl.addView(note, lp(M, W, 0, 0, 0));
         inState = text(17, true, Gravity.START);
         outState = text(17, true, Gravity.START);
-        ctl.addView(row("รับจาก", inState));
+        LinearLayout from = row(KIND[0], inState);
+        inLabel = (TextView) from.getChildAt(0);
+        ctl.addView(from);
         ctl.addView(line());
         ctl.addView(row("ส่งต่อให้", outState));
         LinearLayout set = box(this, LinearLayout.VERTICAL);
-        pick = button("เลือก power meter", this::choose);
-        set.addView(pick, lp(M, W, 0, 0, 0));
+        LinearLayout kinds = box(this, LinearLayout.HORIZONTAL);
+        trainer = button("เลือก " + KIND[TRAINER], () -> choose(TRAINER));
+        meter = button("เลือก " + KIND[METER], () -> choose(METER));
+        kinds.addView(trainer, lp(0, M, 1, 0, 0));
+        kinds.addView(meter, lp(0, M, 1, 0, 10));
+        set.addView(kinds, lp(M, W, 0, 0, 0));
         LinearLayout end = box(this, LinearLayout.HORIZONTAL);
         test = button("ค่าทดสอบ", () -> m.test(!m.testing()));
         end.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 0));
@@ -326,12 +343,20 @@ public final class MainActivity extends Activity implements M5.Listener {
         show(note, msg != null);
         if (msg != null) put(note, msg);
         put(inState, !on ? "–" : m.testing() ? "ค่าทดสอบ (ไม่ใช่ของจริง)" : none ? "ยังไม่ได้เลือก"
-                : m.link == 2 ? m.sensor + (m.erg ? " · คุม ERG ได้" : "") : "กำลังหา " + m.sensor + "… หมุนบันได");
+                : m.link == 2 ? m.sensor : "กำลังหา " + m.sensor + "… หมุนบันได");
+        put(inLabel, KIND[on && !none && !m.testing() ? m.kind : 0]);
+        // only a smart trainer can be steered; what is shown is what it said yes to
+        boolean steer = on && m.link == 2 && m.erg && m.mode >= 0 && !m.testing();
+        show(mode, steer);
+        if (steer) {
+            put(mode, m.mode == 0 ? "ERG ปิดอยู่" : m.mode == 5 ? "ERG " + m.modeValue + " W" : m.mode == 0x11 ? String.format(Locale.ROOT, "ความชัน %.1f%%", m.modeValue / 100.0) : "คุมแรงต้านอยู่");
+            look(mode, m.mode != 0);
+        }
         // Virtualride on a smart trainer does not listen to the power meter, so the board reports it apart
         put(outState, !on ? "–" : m.watchers > 0 || m.app ? "ต่ออยู่ " + Math.max(1, m.watchers) + " เครื่อง" : "รอนาฬิกาหรือ iPad มาต่อ");
         show(buttons, on);
-        look(pick, none);
-        put(pick, none ? "เลือก power meter" : "เปลี่ยน power meter");
+        look(trainer, none);
+        look(meter, none);
         look(test, m.testing());
         if (picker != null && m.state != M5.ON) closePicker();
     }

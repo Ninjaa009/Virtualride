@@ -31,8 +31,8 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid 
 <p id="msg" role="status" aria-live="polite"></p>
 <section id="on" hidden>
 <div class="live"><div><b id="p">--</b><span>วัตต์</span></div><div><b id="c">--</b><span>rpm</span></div><div><b id="k">--</b><span>km/h</span></div></div>
-<dl><div><dt>รับจาก</dt><dd id="tr">–</dd></div><div><dt>ส่งต่อให้</dt><dd id="wa">–</dd></div></dl>
-<h2>เลือก power meter หรือเทรนเนอร์</h2>
+<dl><div><dt id="kd">รับจาก</dt><dd id="tr">–</dd></div><div id="mrow" hidden><dt>แรงต้าน</dt><dd id="mo">–</dd></div><div><dt>ส่งต่อให้</dt><dd id="wa">–</dd></div></dl>
+<h2>เลือก Smart Trainer หรือ Power Meter</h2>
 <div class="row"><button id="scan">ค้นหา</button><button id="forget" class="q" hidden>เลิกใช้ตัวนี้</button></div>
 <ul id="list"></ul>
 <section id="body" hidden><h2>ค่าคิดความเร็ว</h2>
@@ -47,4 +47,4 @@ dl{margin:0}dl div{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid 
 </section>
 <p style="margin-top:32px"><a href="./">หน้าติดตั้งและสีไฟ</a> · <a href="../">แอป Virtualride</a> · <a href="../android/">แอปจอ M5 บน Android</a></p>
 </main>
-<script src="ui.js?v=2"></script></body></html>
+<script src="ui.js?v=3"></script></body></html>
