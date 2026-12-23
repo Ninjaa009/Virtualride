@@ -174,7 +174,7 @@ function onCPM(e){const r=VR.parseCPM(e.target.value),t=Date.now();pk(dg.tPk);
     if(p){const dr=(r.crank-p.c+65536)%65536,dt=((r.crankT-p.t+65536)%65536)/1024;
       if(dr>0&&dt>0){st.cad=Math.min(200,dr/dt*60);st.cT=t;st.crankPrev={c:r.crank,t:r.crankT}}}
     else st.crankPrev={c:r.crank,t:r.crankT}}}
-function onCtl(e){const r=VR.parseCP(e.target.value);if(!r)return;dg.cp=Object.assign(r,{t:Date.now()});log('เทรนเนอร์ตอบ '+(OPN[r.op]||('op '+r.op))+': '+r.text)}
+function onCtl(e){const r=VR.parseCP(e.target.value);if(!r)return;dg.cp=Object.assign(r,{t:Date.now()});if(r.op===0)dg.ask=r;log('เทรนเนอร์ตอบ '+(OPN[r.op]||('op '+r.op))+': '+r.text)}
 function onHR(e){const r=VR.parseHR(e.target.value),t=Date.now();pk(dg.hPk);st.hr=r.hr;st.hT=t;
   for(const v of r.rr){pk(dg.rrPk);
     if(v<300||v>2000){st.rrBad.push(t);continue}
@@ -201,7 +201,11 @@ async function setupPowerSource(dev,preferred){
       st.ctl=cp;await cmd([0x00]);await cmd([0x07]);lastSent=null;lastSentT=0;wo.lastW=null}catch(e){st.ctl=null;log('Smart Trainer ไม่มี control point: '+e.message)}}
   async function usePowerMeter(){const s=await gatt.getPrimaryService(S.CPS),c=await s.getCharacteristic(S.CPM);
     c.addEventListener('characteristicvaluechanged',onCPM);await c.startNotifications();mode='Cycling Power';kind='power'}
-  if(preferred==='power'){
+  if(isM5(dev)){ // a stand-in for the trainer whichever button was pressed; as a power meter it could not pass ERG on
+    dg.ask=null;await useFTMS();for(let i=0;st.ctl&&i<20&&!dg.ask;i++)await sleep(100);
+    if(!st.ctl||(dg.ask&&dg.ask.code===4)){ // 4 is the M5's own "no control here"
+      st.ctl=null;log('เทรนเนอร์ที่ M5 ต่ออยู่ไม่ให้คุมแรงต้าน ใช้อ่านวัตต์อย่างเดียว');await usePowerMeter()}
+  }else if(preferred==='power'){
     try{await usePowerMeter()}catch(e){log('ไม่พบ Cycling Power ลอง FTMS: '+e.message);await useFTMS()}
   }else{
     try{await useFTMS()}catch(e){log('ไม่พบ FTMS ลอง Cycling Power: '+e.message);await usePowerMeter()}
