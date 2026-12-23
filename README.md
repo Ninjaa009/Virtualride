@@ -28,6 +28,9 @@ If intervals.icu already syncs from Strava, upload to Strava only to avoid dupli
 ## 3D view
 The **3D** button in the header opens a full-screen world built from the loaded route (or an invented loop when riding without one; that scenery is never written to the file). Use the bike menu to switch between Road, TT, Triathlon and Canyon TT. The original three bikes support seated, standing and automatic posture. The optional 3D view downloads about 13 MB on first use. `view3d.js` only reads ride state, so recording, ERG/SIM and uploads do not depend on it. If the device cannot keep up it lowers quality in steps and finally returns to the dashboard.
 
+### Demo
+Press **DEMO** in the 3D view, or open the page with `?demo`. The rider goes through ten scenes by itself (foot down, start, seated, oncoming traffic, standing, drone, group, overtaking, coasting, braking); the camera follows the scenes until you pick one, and the time of day changes on every lap. It shows the frame rate, keeps its own speed and distance, and never records. Starting a real ride ends it.
+
 ### Canyon TT
 Open **3D → จักรยาน → Canyon TT**. Choose **กล้อง: ข้าง** for a drivetrain view. The bike choice is saved on the device. Canyon TT is ridden in the aero tuck; when you stop, the rider sits up, takes the lower bar and puts a foot down. Switch to another bike to restore the previous posture control.
 

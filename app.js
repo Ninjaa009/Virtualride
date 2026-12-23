@@ -874,7 +874,7 @@ initMap();applyTheme();upStat();chips();segMode();
   pre()})();
 {const s=load('vr_wo',null);if(s&&s.ev)try{loadWorkout(s.ev)}catch(e){}}
 pre();render();log('เปิดแอป · '+(navigator.bluetooth?'Bluetooth พร้อม':'ไม่มี Web Bluetooth'));
-if(!st.route&&!st.noRoute&&!load('vr_rt',null)&&!load('vr_gpx',null))setTimeout(()=>{if(!st.route&&!st.noRoute)openDrawer('route')},400);
+if(!/[?&]demo\b/.test(location.search)&&!st.route&&!st.noRoute&&!load('vr_rt',null)&&!load('vr_gpx',null))setTimeout(()=>{if(!st.route&&!st.noRoute)openDrawer('route')},400);
 /* the plan as the 3D view shows it: which step, what is asked now, what comes next */
 const segW=g=>{if(!g||g.a==null)return'ตาม HR / RPE';const a=Math.round(g.a*wo.int/100),b=Math.round(g.b*wo.int/100);return a===b?a+' W':a+' → '+b+' W'};
 const segN=g=>g.t||(g.a!=null?Math.round((g.a+g.b)/2/cfg.ftp*100)+'% FTP':'ปั่นอิสระ');
