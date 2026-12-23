@@ -11,16 +11,6 @@ final class Reading {
     private static int u16(byte[] b, int i) { return u8(b, i) | u8(b, i + 1) << 8; }
     private static int s16(byte[] b, int i) { return (short) u16(b, i); }
 
-    /** From Virtualride: 'V', 1, power int16, cadence uint8, speed uint16 0.01 km/h. */
-    boolean app(byte[] b, long now) {
-        if (b == null || b.length < 7 || b[0] != 'V' || b[1] != 1) return false;
-        power = Math.max(0, Math.min(2500, s16(b, 2)));
-        cad = Math.min(220, u8(b, 4));
-        kmh = Math.min(15000, u16(b, 5)) / 100.0;
-        powerAt = cadAt = speedAt = now;
-        return true;
-    }
-
     /** FTMS Indoor Bike Data (0x2AD2). A packet may hold only some of the fields. */
     boolean trainer(byte[] b, long now) {
         if (b == null || b.length < 2) return false;

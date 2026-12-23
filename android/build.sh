@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 : "${TOOLS:?folder with aapt2, r8.jar, aa33.jar}" "${KEY:?keystore}" "${KEY_PASS:?password}"
-VC=${VC:-3}; VN=${VN:-1.2}; O=$(mktemp -d)
+VC=${VC:-4}; VN=${VN:-1.3}; O=$(mktemp -d)
 "$TOOLS/aapt2" compile --dir app/res -o "$O/res.zip"
 "$TOOLS/aapt2" link -I "$TOOLS/aa33.jar" --manifest app/AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 33 \
   --version-code "$VC" --version-name "$VN" --java "$O/gen" -o "$O/app.apk" "$O/res.zip"

@@ -21,8 +21,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
     private static final int ASK_ON = 1, ASK_TRAINER = 2, ASK_BT = 3;
     private Bridge b;
     private TextView power, cad, speed, inState, outState, note;
-    private TextView go, srcApp, srcTrainer, pick, test;
-    private View meterRow;
+    private TextView go, pick, test;
     private Dialog picker;
     private float dp;
 
@@ -213,7 +212,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         l.setPadding(0, px(10), 0, px(10));
         TextView t = text(16, false, Gravity.START);
         t.setText(label);
-        l.addView(t, new LinearLayout.LayoutParams(px(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        l.addView(t, new LinearLayout.LayoutParams(px(108), ViewGroup.LayoutParams.WRAP_CONTENT));
         l.addView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return l;
     }
@@ -247,23 +246,14 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         ctl.addView(note, lp(M, W, 0, 0, 0));
         inState = text(17, true, Gravity.START);
         outState = text(17, true, Gravity.START);
-        ctl.addView(row("เข้า", inState));
+        ctl.addView(row("Power meter", inState));
         ctl.addView(line());
-        ctl.addView(row("ออก", outState));
-        TextView ask = text(16, false, Gravity.START);
-        ask.setText("เอาวัตต์มาจาก");
-        ctl.addView(ask, lp(M, W, 0, 10, 0));
-        LinearLayout src = box(this, LinearLayout.HORIZONTAL);
-        srcApp = button("iPad ส่งมา", () -> b.setSource(Bridge.FROM_APP));
-        srcTrainer = button("Power meter", () -> { b.setSource(Bridge.FROM_TRAINER); if (!b.hasTrainer()) choose(); });
-        src.addView(srcTrainer, lp(0, M, 1, 0, 0));
-        src.addView(srcApp, lp(0, M, 1, 0, 10));
-        ctl.addView(src, lp(M, W, 0, 4, 0));
+        ctl.addView(row("ส่งต่อให้", outState));
         LinearLayout mr = box(this, LinearLayout.HORIZONTAL);
-        pick = button("เลือกตัว", this::choose);
+        pick = button("เลือก power meter", this::choose);
         mr.addView(pick, lp(0, M, 1, 0, 0));
         mr.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 10));
-        ctl.addView(meterRow = mr, lp(M, W, 0, 10, 0));
+        ctl.addView(mr, lp(M, W, 0, 8, 0));
         LinearLayout end = box(this, LinearLayout.HORIZONTAL);
         test = button("ค่าทดสอบ", () -> b.setTesting(!b.testing));
         go = button("", () -> { if (b.on) turnOff(); else turnOn(); });
@@ -290,15 +280,14 @@ public final class MainActivity extends Activity implements Bridge.Listener {
 
     @Override public void changed() {
         if (power == null) return;
-        boolean data = b.on && (b.testing || b.live), app = b.source == Bridge.FROM_APP;
+        boolean data = b.on && (b.testing || b.live), none = !b.hasTrainer();
         put(power, data ? String.valueOf(b.power) : "--");
         put(cad, data ? String.valueOf(Math.round(b.cad)) : "--");
         put(speed, data ? String.format(Locale.ROOT, "%.1f", b.kmh) : "--");
         String in;
         if (!b.on) in = "หยุดอยู่";
         else if (b.testing) in = "ค่าทดสอบ (ไม่ใช่ของจริง)";
-        else if (app) in = b.live ? "Virtualride กำลังส่งค่า" : "รอ Virtualride บน iPad";
-        else if (!b.hasTrainer()) in = "ยังไม่ได้เลือก power meter";
+        else if (none) in = "ยังไม่ได้เลือก";
         else if (b.trainerState == Bridge.T_OK) in = b.trainerName + (b.live ? "" : " · รอวัตต์");
         else in = "กำลังหา " + b.trainerName + "…";
         put(inState, in);
@@ -306,10 +295,8 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         put(outState, !b.on || !b.advertising && n == 0 ? "ยังไม่ส่งสัญญาณ" : n == 0 ? "รอนาฬิกาหรือ iPad มาต่อ" : "ต่ออยู่ " + n + " เครื่อง");
         show(note, b.problem != null);
         if (b.problem != null) put(note, b.problem);
-        look(srcApp, app);
-        look(srcTrainer, !app);
-        show(meterRow, !app);
-        put(pick, b.hasTrainer() ? "เปลี่ยนตัว" : "เลือกตัว");
+        look(pick, none);
+        put(pick, none ? "เลือก power meter" : "เปลี่ยน power meter");
         look(test, b.testing);
         test.setEnabled(b.on);
         put(go, b.on ? "หยุดส่ง" : "เริ่มส่ง");

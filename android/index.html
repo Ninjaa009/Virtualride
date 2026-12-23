@@ -14,8 +14,8 @@ i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px
 </style></head>
 <body><main>
 <h1>VRide Bridge สำหรับ Android</h1>
-<p class="mut">ให้ e-reader โชว์วัตต์ รอบขา และความเร็ว พร้อมส่งต่อไปที่ Apple Watch เหมือน power meter</p>
-<div class="go"><a class="dl" href="vride-bridge.apk?v=3" download="vride-bridge.apk">ดาวน์โหลด APK (เวอร์ชัน 1.2)</a></div>
+<p class="mut">รับค่าจาก power meter โชว์วัตต์ รอบขา และความเร็วบน e-reader แล้วส่งต่อให้ Apple Watch และ iPad เหมือน power meter ตัวหนึ่ง</p>
+<div class="go"><a class="dl" href="vride-bridge.apk?v=4" download="vride-bridge.apk">ดาวน์โหลด APK (เวอร์ชัน 1.3)</a></div>
 <h2>ติดตั้ง</h2>
 <ol>
 <li>เปิดหน้านี้บน e-reader แล้วกดดาวน์โหลด (ใช้ Android 6 ขึ้นไป)</li>
@@ -31,16 +31,15 @@ i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px
 </ol>
 <h2>อัปเดตจากเวอร์ชันเก่า</h2>
 <p>ติดตั้งทับของเดิมได้เลย ค่าที่ตั้งไว้ไม่หาย แล้วให้นาฬิกา Forget ชื่อ e-reader เก่าทุกอันและจับคู่ใหม่หนึ่งครั้ง</p>
-<h2>เอาวัตต์มาจากไหน</h2>
-<table>
-<tr><td><b>iPad ส่งมา</b></td><td>iPad ต่อเทรนเนอร์เอง แล้วส่งค่ามาให้ e-reader แอปบน iPad ยังคุม ERG และความชัน ใน iPad เปิดเมนูอุปกรณ์ กด <b>เชื่อมต่อ M5 / e-reader</b> แล้วเลือกชื่อ e-reader</td></tr>
-<tr><td><b>Power meter</b></td><td>e-reader ต่อ power meter หรือเทรนเนอร์เอง ถ้าจะใช้ Virtualride ด้วย ให้กด <b>เชื่อมต่อ Power Meter</b> บน iPad แล้วเลือกชื่อ e-reader อ่านค่าอย่างเดียว คุม ERG ไม่ได้ ต้องเปิดตำแหน่ง (Location) ตอนค้นหา</td></tr>
-</table>
-<h2>ความเร็วมาจากไหน</h2>
-<table>
-<tr><td><b>iPad ส่งมา</b></td><td>ใช้ความเร็วของแอป รวมความชันของเส้นทาง ขึ้นหลังกด START</td></tr>
-<tr><td><b>Power meter</b></td><td>คิดจากวัตต์ด้วยสูตรเดียวกับ Virtualride แบบทางราบ กด <b>ค่าคิดความเร็ว</b> แล้วใส่น้ำหนัก CdA และ Crr ให้ตรงกับแท็บตั้งค่าในแอป</td></tr>
-</table>
+<h2>ต่อใช้งาน</h2>
+<ol>
+<li><b>e-reader:</b> หมุนบันไดให้ power meter ตื่น กด <b>เลือก power meter</b> แล้วแตะชื่อ รอให้วัตต์ขึ้น ตอนค้นหาต้องเปิดตำแหน่ง (Location)</li>
+<li><b>Apple Watch:</b> Settings → Bluetooth แล้วแตะชื่อ e-reader</li>
+<li><b>Virtualride บน iPad:</b> เปิดเมนูอุปกรณ์ กด <b>เชื่อมต่อ Power Meter</b> แล้วเลือกชื่อ e-reader</li>
+</ol>
+<p class="mut" style="margin-top:12px">ใช้อ่านค่าอย่างเดียว คุม ERG ไม่ได้ ถ้าจะซ้อมแบบ ERG ให้ใช้ <a href="../m5/">M5Stack</a></p>
+<h2>ความเร็ว</h2>
+<p>คิดจากวัตต์ด้วยสูตรเดียวกับ Virtualride แบบทางราบ กด <b>ค่าคิดความเร็ว</b> แล้วใส่น้ำหนัก CdA และ Crr ให้ตรงกับแท็บตั้งค่าใน Virtualride</p>
 <p class="mut" style="margin-top:12px">ปิดจอหรือสลับไปแอปอื่นได้ แอปยังส่งค่าต่อ กด <b>หยุดส่ง</b> หรือปัดแอปทิ้งเมื่อปั่นเสร็จ</p>
 <p style="margin-top:32px"><a href="../">กลับไปแอป Virtualride</a></p>
 </main></body></html>

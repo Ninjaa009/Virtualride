@@ -259,7 +259,7 @@ async function m5HasTrainer(dev){let t=-1;
   if(t===2)return;if(!m5.dev||m5.dev!==dev)try{dev.gatt.disconnect()}catch(e){}
   throw new Error(t===1?'M5 กำลังหาเทรนเนอร์อยู่ หมุนบันไดแล้วลองใหม่':'M5 ยังไม่ได้เลือกเทรนเนอร์ เปิดหน้าตั้งค่า M5 ก่อน')}
 function m5Show(t){const on=!!m5.ch;$('devM').textContent=t||(!m5.dev?'ยังไม่ได้เชื่อมต่อ':!on?'หลุด — กำลังต่อใหม่…':m5.test?'ตัวส่งกำลังส่งค่าจำลอง · จะเลิกเองเมื่อแอปส่งค่า':m5.watch?'ส่งค่าถึงนาฬิกาแล้ว':'ต่อแล้ว · รอนาฬิกา');
-  $('cM').textContent=m5.dev?'เลิกเชื่อมต่อ':'เชื่อมต่อ M5 / e-reader'}
+  $('cM').textContent=m5.dev?'เลิกเชื่อมต่อ':'เชื่อมต่อ M5'}
 function m5Stat(v){if(!v||v.byteLength<2)return;const w=v.getUint8(0),t=!!v.getUint8(1);if(w===m5.watch&&t===m5.test)return;
   if(w&&!m5.watch)log('นาฬิกาต่อกับ M5 แล้ว');m5.watch=w;m5.test=t;m5Show()}
 async function m5Setup(dev){

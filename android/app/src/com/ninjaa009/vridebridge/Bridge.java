@@ -8,22 +8,18 @@ import android.os.*;
 import java.util.*;
 
 /**
- * Takes power, cadence and speed from Virtualride (which writes them, as it does to the M5Stack) or straight from
- * a trainer, and shows them as a Bluetooth power meter. Everything here runs on the main thread; Bluetooth
- * callbacks arrive on other threads and are posted over.
+ * Takes power and cadence from a power meter or trainer, works out the speed, and passes all three on as a Bluetooth
+ * power meter that a watch and an iPad can both read. Everything here runs on the main thread; Bluetooth callbacks
+ * arrive on other threads and are posted over.
  */
 @SuppressLint("MissingPermission")
 final class Bridge {
-    static final int FROM_APP = 0, FROM_TRAINER = 1;
     static final int T_NONE = 0, T_WAIT = 1, T_OK = 2;
     static final long STALE = 4000, TEST_MS = 600000;
 
     static UUID u16(int n) { return UUID.fromString(String.format(Locale.ROOT, "%08x-0000-1000-8000-00805f9b34fb", n)); }
     static final UUID CPS = u16(0x1818), CPM = u16(0x2a63), CPF = u16(0x2a65), LOC = u16(0x2a5d), CCCD = u16(0x2902);
     static final UUID FTMS = u16(0x1826), IBD = u16(0x2ad2);
-    static final UUID APP = UUID.fromString("56520001-4d35-4000-8000-566972747561");
-    static final UUID RIDE = UUID.fromString("56520002-4d35-4000-8000-566972747561");
-    static final UUID STAT = UUID.fromString("56520003-4d35-4000-8000-566972747561");
 
     interface Listener { void changed(); }
     interface Found { void device(BluetoothDevice d, String name); }
@@ -39,12 +35,11 @@ final class Bridge {
 
     boolean on, advertising, testing;
     String problem;      // shown to the person, null = fine
-    int source;
     int trainerState;
     String trainerName;
     private String trainerAddr;
     private long testFrom;
-    private final Reading app = new Reading(), trainer = new Reading();
+    private final Reading trainer = new Reading();
     int power;
     double cad, kmh;
     boolean live;
@@ -56,7 +51,6 @@ final class Bridge {
         ctx = c;
         mgr = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE);
         pref = c.getSharedPreferences("bridge", Context.MODE_PRIVATE);
-        source = pref.getInt("source", FROM_APP);
         trainerAddr = pref.getString("addr", null);
         trainerName = pref.getString("name", null);
         for (int i = 0; i < Speed.KEYS.length; i++) speed.put(i, pref.getFloat(Speed.KEYS[i], (float) Speed.FIRST[i]));
@@ -102,22 +96,13 @@ final class Bridge {
         if (!a.isEnabled()) { problem = "Bluetooth ปิดอยู่"; return; }
         try {
             openServer(a);
-            if (source == FROM_TRAINER && trainerAddr != null) lookFor(trainerAddr);
+            if (trainerAddr != null) lookFor(trainerAddr);
         } catch (SecurityException e) { problem = "ยังไม่ได้อนุญาต Bluetooth"; }
     }
 
     private void closeAll() {
         closeServer();
         dropTrainer();
-    }
-
-    void setSource(int s) {
-        if (source == s) return;
-        source = s;
-        pref.edit().putInt("source", s).apply();
-        if (s == FROM_APP) dropTrainer();
-        else if (on && trainerAddr != null) try { lookFor(trainerAddr); } catch (SecurityException e) { problem = "ยังไม่ได้อนุญาตให้ค้นหาอุปกรณ์"; }
-        changed();
     }
 
     /** Weight, CdA and Crr for the speed formula; false = outside the limits, nothing kept. */
@@ -135,15 +120,14 @@ final class Bridge {
         @Override public void run() {
             long t = now();
             if (testing && t - testFrom > TEST_MS) testing = false;
-            Reading r = source == FROM_TRAINER ? trainer : app;
+            Reading r = trainer;
             r.expire(t, STALE);
             live = r.live(t, STALE);
             if (testing) { power = 150 + (int) (15 * Math.sin(t / 4000.0)); cad = 85; kmh = 30; }
             else {
                 power = r.power;
                 cad = r.cad;
-                // Virtualride sends its own speed, hills included; a power meter has none, so work it out here
-                kmh = source == FROM_TRAINER ? speed.step(power, cad, t / 1000.0) : r.kmh;
+                kmh = speed.step(power, cad, t / 1000.0); // a power meter has none
             }
             meter.step(power, cad, kmh, t / 1000.0);
             if (ticks++ % 5 == 0) { send(); changed(); }
@@ -154,9 +138,8 @@ final class Bridge {
     /* ---------- the power meter that the watch sees ---------- */
     private BluetoothGattServer server;
     private BluetoothLeAdvertiser adv;
-    private BluetoothGattCharacteristic cpm, stat;
-    private final ArrayDeque<BluetoothGattService> toAdd = new ArrayDeque<>();
-    private final Map<String, BluetoothDevice> cpmSubs = new LinkedHashMap<>(), statSubs = new LinkedHashMap<>();
+    private BluetoothGattCharacteristic cpm;
+    private final Map<String, BluetoothDevice> cpmSubs = new LinkedHashMap<>();
     private boolean nameTooLong;
 
     int watchers() { return cpmSubs.size(); }
@@ -180,25 +163,11 @@ final class Bridge {
         p.addCharacteristic(cpm = ch(CPM, N, pr, new byte[14]));
         p.addCharacteristic(ch(CPF, R, pr, new byte[]{0x0C, 0, 0, 0})); // wheel and crank revolution data
         p.addCharacteristic(ch(LOC, R, pr, new byte[]{13}));            // rear hub, where a trainer measures
-        BluetoothGattService s = new BluetoothGattService(APP, BluetoothGattService.SERVICE_TYPE_PRIMARY);
-        s.addCharacteristic(ch(RIDE, BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
-                BluetoothGattCharacteristic.PERMISSION_WRITE, null));
-        s.addCharacteristic(stat = ch(STAT, R | N, pr, new byte[2]));
-        toAdd.clear();
-        toAdd.add(p);
-        toAdd.add(s);
-        nextService();
+        server.addService(p);
+        h.postDelayed(slowService, 3000); // some phones never report it
     }
 
-    /** Android takes one service at a time; the next goes in when onServiceAdded comes. */
-    private void nextService() {
-        h.removeCallbacks(slowService);
-        BluetoothGattService s = toAdd.poll();
-        if (s == null) { advertise(); return; }
-        if (server != null) server.addService(s);
-        h.postDelayed(slowService, 3000);
-    }
-    private final Runnable slowService = new Runnable() { @Override public void run() { if (server != null) nextService(); } };
+    private final Runnable slowService = new Runnable() { @Override public void run() { if (server != null) advertise(); } };
 
     private void advertise() {
         if (adv == null || server == null) return;
@@ -211,7 +180,7 @@ final class Bridge {
         }
         AdvertiseSettings set = new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).setTimeout(0).build();
-        AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).addServiceUuid(new ParcelUuid(APP)).build();
+        AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).build();
         AdvertiseData sr = new AdvertiseData.Builder().setIncludeDeviceName(!nameTooLong).build();
         try { adv.stopAdvertising(advCb); adv.startAdvertising(set, d, sr, advCb); }
         catch (IllegalStateException e) { problem = "Bluetooth ปิดอยู่"; }
@@ -234,7 +203,7 @@ final class Bridge {
         void start() {
             AdvertisingSetParameters p = new AdvertisingSetParameters.Builder().setLegacyMode(true).setConnectable(true).setScannable(true)
                     .setInterval(AdvertisingSetParameters.INTERVAL_LOW).setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH).build();
-            AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).addServiceUuid(new ParcelUuid(APP)).build();
+            AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).build();
             AdvertiseData sr = new AdvertiseData.Builder().setIncludeDeviceName(!nameTooLong).build();
             adv.startAdvertisingSet(p, d, sr, null, null, this);
         }
@@ -279,9 +248,7 @@ final class Bridge {
     private void closeServer() {
         h.removeCallbacks(slowService);
         h.removeCallbacks(again);
-        toAdd.clear();
         cpmSubs.clear();
-        statSubs.clear();
         advertising = false;
         if (steady != null) steady.stop();
         steady = null;
@@ -294,7 +261,6 @@ final class Bridge {
     private void send() {
         if (server == null || cpm == null) return;
         push(cpm, meter.encode(), cpmSubs);
-        push(stat, new byte[]{(byte) watchers(), (byte) (testing ? 1 : 0)}, statSubs);
     }
 
     private void push(BluetoothGattCharacteristic c, byte[] v, Map<String, BluetoothDevice> to) {
@@ -308,10 +274,10 @@ final class Bridge {
             BluetoothGattServer s = server;
             try { if (s != null) s.sendResponse(d, id, status, off, v); } catch (RuntimeException e) { /* it has just left */ }
         }
-        @Override public void onServiceAdded(int st, BluetoothGattService s) { h.post(() -> { if (server != null) nextService(); }); }
+        @Override public void onServiceAdded(int st, BluetoothGattService s) { h.post(() -> { h.removeCallbacks(slowService); if (server != null) advertise(); }); }
         @Override public void onConnectionStateChange(BluetoothDevice d, int st, int state) {
             h.post(() -> {
-                if (state == BluetoothProfile.STATE_DISCONNECTED) { cpmSubs.remove(d.getAddress()); statSubs.remove(d.getAddress()); }
+                if (state == BluetoothProfile.STATE_DISCONNECTED) { cpmSubs.remove(d.getAddress()); }
                 // some phones stop advertising when somebody connects; the app and the watch both need to find it
                 h.removeCallbacks(again);
                 if (on && server != null && !d.getAddress().equals(trainerAddr)) h.postDelayed(again, 1500);
@@ -326,26 +292,22 @@ final class Bridge {
         }
         @Override public void onCharacteristicWriteRequest(BluetoothDevice d, int id, BluetoothGattCharacteristic c, boolean prep, boolean need, int off, byte[] v) {
             if (need) reply(d, id, BluetoothGatt.GATT_SUCCESS, off, v);
-            if (RIDE.equals(c.getUuid())) h.post(() -> { if (app.app(v, now()) && source == FROM_APP) testing = false; });
         }
         @Override public void onDescriptorReadRequest(BluetoothDevice d, int id, int off, BluetoothGattDescriptor x) {
-            Map<String, BluetoothDevice> m = STAT.equals(x.getCharacteristic().getUuid()) ? statSubs : cpmSubs;
-            reply(d, id, BluetoothGatt.GATT_SUCCESS, off, off > 0 ? new byte[0] : new byte[]{(byte) (m.containsKey(d.getAddress()) ? 1 : 0), 0});
+            reply(d, id, BluetoothGatt.GATT_SUCCESS, off, off > 0 ? new byte[0] : new byte[]{(byte) (cpmSubs.containsKey(d.getAddress()) ? 1 : 0), 0});
         }
         @Override public void onDescriptorWriteRequest(BluetoothDevice d, int id, BluetoothGattDescriptor x, boolean prep, boolean need, int off, byte[] v) {
             if (need) reply(d, id, BluetoothGatt.GATT_SUCCESS, off, v);
             if (!CCCD.equals(x.getUuid())) return;
             boolean want = v != null && v.length > 0 && (v[0] & 3) != 0;
-            UUID c = x.getCharacteristic().getUuid();
             h.post(() -> {
-                Map<String, BluetoothDevice> m = STAT.equals(c) ? statSubs : cpmSubs;
-                if (want) m.put(d.getAddress(), d); else m.remove(d.getAddress());
+                if (want) cpmSubs.put(d.getAddress(), d); else cpmSubs.remove(d.getAddress());
                 changed();
             });
         }
     };
 
-    /* ---------- the trainer, when it is the source ---------- */
+    /* ---------- the power meter or trainer that the numbers come from ---------- */
     private BluetoothLeScanner scanner;
     private ScanCallback scanCb;
     private BluetoothDevice dev;
@@ -395,7 +357,7 @@ final class Bridge {
     void useTrainer(BluetoothDevice d, String name) {
         dropTrainer();
         trainerAddr = d.getAddress();
-        trainerName = name == null ? "เทรนเนอร์" : name;
+        trainerName = name == null ? "power meter" : name;
         pref.edit().putString("addr", trainerAddr).putString("name", trainerName).apply();
         connect(d);
     }
