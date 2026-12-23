@@ -55,9 +55,26 @@ public class AppTest{
   BluetoothGatt g2=ReflectionHelpers.getField(b,"gatt");if(g2!=g)System.out.println("T3b gatt replaced (write refused by the simulator)");
   gc.onDescriptorWrite(g2==null?g:g2,ibd.getDescriptor(Bridge.CCCD),0);run(50);
   for(int i=0;i<4;i++){ibd.setValue(new byte[]{0x44,0,(byte)0x7a,0x0d,(byte)178,0,(byte)212,0});gc.onCharacteristicChanged(g2==null?g:g2,ibd);run(500);}
-  System.out.println("T4 "+T(a)+" state="+b.trainerState);assertEquals(212,b.power);assertEquals(89,Math.round(b.cad));shot(a,1200,840,"b_land");
+  System.out.println("T4 "+T(a)+" state="+b.trainerState);assertEquals(212,b.power);assertEquals(89,Math.round(b.cad));assertTrue("speed from power, not the trainer's 34.5: "+b.kmh,b.kmh>3&&b.kmh<15);shot(a,1200,840,"b_land");
   gc.onConnectionStateChange(ReflectionHelpers.getField(b,"gatt"),8,0);run(200);System.out.println("T5 lost "+T(a));assertEquals(Bridge.T_WAIT,b.trainerState);
   run(5000);assertEquals(0,b.power);assertNotNull(ReflectionHelpers.getField(b,"gatt"));
   tap(a,"แอป Virtualride");assertEquals(Bridge.T_NONE,b.trainerState);assertNull(ReflectionHelpers.getField(b,"gatt"));}
+ static List<EditText> edits(View v,List<EditText> o){if(v instanceof EditText)o.add((EditText)v);else if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)edits(((ViewGroup)v).getChildAt(i),o);return o;}
+ /** A crank power meter with no speed: the watch must still get wheel turns. */
+ @Test @Config(sdk=33,qualifiers="th-w600dp-h800dp-port-hdpi") public void meterSpeed()throws Exception{
+  open();tap(a,"เทรนเนอร์");ShadowDialog.getLatestDialog().dismiss();tap(a,"ค่าคิดความเร็ว");AlertDialog d=(AlertDialog)ShadowDialog.getLatestDialog();
+  List<EditText> e=edits(d.getWindow().getDecorView(),new ArrayList<>());assertEquals(4,e.size());System.out.println("S1 "+e.get(0).getText()+" "+e.get(1).getText()+" "+e.get(2).getText()+" "+e.get(3).getText());
+  e.get(0).setText("66.5");e.get(1).setText("8");e.get(2).setText("5");e.get(3).setText("0,005");d.getButton(DialogInterface.BUTTON_POSITIVE).performClick();run(50);
+  assertArrayEquals(new double[]{66.5,8,.32,.005},b.speed.set,1e-6);System.out.println("S2 toast "+ShadowToast.getTextOfLatestToast());
+  ReflectionHelpers.setStaticField(Bridge.class,"one",null);assertArrayEquals(new double[]{66.5,8,.32,.005},Bridge.get(a).speed.set,1e-6);ReflectionHelpers.setStaticField(Bridge.class,"one",b);
+  Reading r=ReflectionHelpers.getField(b,"trainer");BluetoothGattCharacteristic cpm=ReflectionHelpers.getField(b,"cpm");byte[] m=new byte[8];m[0]=0x20;m[2]=97;int c=0,t=0;
+  for(int i=0;i<90;i++){c++;t+=853;m[4]=(byte)c;m[6]=(byte)t;m[7]=(byte)(t>>8);r.meter(m.clone(),SystemClock.elapsedRealtime());run(833);}
+  byte[] v=cpm.getValue();System.out.println("S3 "+b.power+" W "+b.cad+" rpm "+b.kmh+" km/h wheel "+((v[4]&255)|(v[5]&255)<<8)+" "+T(a));assertTrue(b.kmh>22&&b.kmh<28);assertTrue(((v[4]&255)|(v[5]&255)<<8)>150);
+  shot(a,900,1200,"d_meter");run(12000);System.out.println("S4 stopped "+b.kmh);assertEquals(0,b.kmh,0);}
+ @Test @Config(sdk=33) public void sameAsApp()throws Exception{ // numbers from core.js, made by speed.js
+  BufferedReader in=new BufferedReader(new FileReader(System.getenv("SPEEDS")));String l;Speed s=null;double w=0;int n=0;
+  while((l=in.readLine())!=null){String[] x=l.split(" ");if(x[0].equals("set")){s=new Speed();for(int i=0;i<4;i++)assertTrue(s.put(i,Double.parseDouble(x[i+1])));continue;}
+   double k=s.step(Double.parseDouble(x[1]),80,Double.parseDouble(x[0]));w=Math.max(w,Math.abs(k-Double.parseDouble(x[2])));n++;}
+  System.out.println("P "+n+" steps, largest difference "+w+" km/h");assertTrue(n>1000&&w<1e-6);}
  @Test @Config(sdk=33,qualifiers="th-w360dp-h640dp-port-xhdpi") public void small()throws Exception{open();b.problem="ชิป Bluetooth ของเครื่องนี้ส่งสัญญาณเป็น sensor ไม่ได้ · ใช้ M5Stack แทน";b.setSource(Bridge.FROM_TRAINER);a.changed();shot(a,720,1280,"c_small");}
 }

@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.location.LocationManager;
 import android.os.*;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
@@ -21,6 +22,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
     private Bridge b;
     private TextView power, cad, speed, inState, outState, note;
     private TextView go, srcApp, srcTrainer, pick, test;
+    private View meterRow;
     private Dialog picker;
     private float dp;
 
@@ -95,6 +97,45 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         } catch (SecurityException e) { ok = false; }
         if (ok) picker.show(); else { picker = null; toast("ค้นหาไม่ได้ · เช็กว่าเปิด Bluetooth และอนุญาตแล้ว"); }
     }
+
+    /** The four values of Virtualride's "Rider & bike" that its speed formula uses. */
+    private void speedSettings() {
+        String[] names = {"น้ำหนักตัว (kg)", "น้ำหนักจักรยาน (kg)", "CdA (m²)", "Crr"};
+        EditText[] in = new EditText[names.length];
+        LinearLayout l = box(this, LinearLayout.VERTICAL);
+        l.setPadding(px(24), px(8), px(24), 0);
+        TextView why = text(15, false, Gravity.START);
+        why.setText("ใช้สูตรเดียวกับ Virtualride แบบทางราบ ใส่ให้ตรงกับแท็บตั้งค่าในแอป");
+        l.addView(why);
+        for (int i = 0; i < names.length; i++) {
+            LinearLayout r = box(this, LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = text(16, true, Gravity.START);
+            t.setText(names[i]);
+            in[i] = new EditText(this);
+            in[i].setSingleLine();
+            in[i].setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            in[i].setText(num(b.speed.set[i]));
+            r.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3, 0, 0));
+            r.addView(in[i], lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2, 0, 10));
+            l.addView(r);
+        }
+        ScrollView sc = new ScrollView(this);
+        sc.addView(l);
+        new AlertDialog.Builder(this).setTitle("ค่าคิดความเร็ว").setView(sc).setNegativeButton("ยกเลิก", null)
+                .setPositiveButton("บันทึก", (d, w) -> {
+                    StringBuilder bad = new StringBuilder();
+                    for (int i = 0; i < in.length; i++) {
+                        boolean ok;
+                        try { ok = b.setSpeed(i, Double.parseDouble(in[i].getText().toString().trim().replace(',', '.'))); }
+                        catch (NumberFormatException e) { ok = false; }
+                        if (!ok) bad.append(bad.length() > 0 ? " · " : "").append(names[i]).append(' ').append(num(Speed.MIN[i])).append("–").append(num(Speed.MAX[i]));
+                    }
+                    if (bad.length() > 0) toast("ไม่ได้บันทึก ต้องอยู่ในช่วง " + bad);
+                }).show();
+    }
+
+    private static String num(double x) { return new java.math.BigDecimal(String.format(Locale.ROOT, "%.4f", x)).stripTrailingZeros().toPlainString(); }
 
     private void closePicker() { Dialog p = picker; if (p != null) p.dismiss(); }
 
@@ -213,8 +254,11 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         src.addView(srcApp, lp(0, M, 1, 0, 0));
         src.addView(srcTrainer, lp(0, M, 1, 0, 10));
         ctl.addView(src, lp(M, W, 0, 8, 0));
+        LinearLayout mr = box(this, LinearLayout.HORIZONTAL);
         pick = button("เลือกเทรนเนอร์", this::choose);
-        ctl.addView(pick, lp(M, W, 0, 10, 0));
+        mr.addView(pick, lp(0, M, 1, 0, 0));
+        mr.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 10));
+        ctl.addView(meterRow = mr, lp(M, W, 0, 10, 0));
         LinearLayout end = box(this, LinearLayout.HORIZONTAL);
         test = button("ค่าทดสอบ", () -> b.setTesting(!b.testing));
         go = button("", () -> { if (b.on) turnOff(); else turnOn(); });
@@ -259,7 +303,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         if (b.problem != null) put(note, b.problem);
         look(srcApp, app);
         look(srcTrainer, !app);
-        show(pick, !app);
+        show(meterRow, !app);
         put(pick, b.hasTrainer() ? "เปลี่ยนเทรนเนอร์" : "เลือกเทรนเนอร์");
         look(test, b.testing);
         test.setEnabled(b.on);

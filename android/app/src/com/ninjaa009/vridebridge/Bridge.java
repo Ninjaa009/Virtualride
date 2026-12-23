@@ -49,6 +49,7 @@ final class Bridge {
     double cad, kmh;
     boolean live;
     private final PowerMeter meter = new PowerMeter();
+    final Speed speed = new Speed();
     private int ticks;
 
     private Bridge(Context c) {
@@ -58,6 +59,7 @@ final class Bridge {
         source = pref.getInt("source", FROM_APP);
         trainerAddr = pref.getString("addr", null);
         trainerName = pref.getString("name", null);
+        for (int i = 0; i < Speed.KEYS.length; i++) speed.put(i, pref.getFloat(Speed.KEYS[i], (float) Speed.FIRST[i]));
         c.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
                 int s = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
@@ -118,6 +120,13 @@ final class Bridge {
         changed();
     }
 
+    /** Weight, CdA and Crr for the speed formula; false = outside the limits, nothing kept. */
+    boolean setSpeed(int i, double x) {
+        if (!speed.put(i, x)) return false;
+        pref.edit().putFloat(Speed.KEYS[i], (float) x).apply();
+        return true;
+    }
+
     boolean hasTrainer() { return trainerAddr != null; }
     void setTesting(boolean t) { testing = t; testFrom = now(); changed(); }
     private static long now() { return SystemClock.elapsedRealtime(); }
@@ -130,7 +139,12 @@ final class Bridge {
             r.expire(t, STALE);
             live = r.live(t, STALE);
             if (testing) { power = 150 + (int) (15 * Math.sin(t / 4000.0)); cad = 85; kmh = 30; }
-            else { power = r.power; cad = r.cad; kmh = r.kmh; }
+            else {
+                power = r.power;
+                cad = r.cad;
+                // Virtualride sends its own speed, hills included; a power meter has none, so work it out here
+                kmh = source == FROM_TRAINER ? speed.step(power, cad, t / 1000.0) : r.kmh;
+            }
             meter.step(power, cad, kmh, t / 1000.0);
             if (ticks++ % 5 == 0) { send(); changed(); }
             h.postDelayed(this, 200);
@@ -369,6 +383,7 @@ final class Bridge {
         h.removeCallbacks(redo);
         dev = null;
         tries = 0;
+        speed.reset();
         closeGatt();
         trainerState = T_NONE;
     }
