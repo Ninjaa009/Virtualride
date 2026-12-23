@@ -25,6 +25,9 @@ Keys are stored only in that browser (localStorage), never in this repo.
 - **intervals.icu:** Athlete ID + API key from Settings → Developer Settings. "ดึง FTP · LTHR · น้ำหนัก" syncs ride settings.
 If intervals.icu already syncs from Strava, upload to Strava only to avoid duplicates.
 
+## Apple Watch through an M5Stack Atom Lite
+`m5/` holds a small bridge. The app writes power, cadence and speed to the board twice a second and the board shows them as a Bluetooth power meter, so the trainer stays under the app's control and a lost board never stops a ride. Heart rate is not sent. Install it from `m5/` on the live site with Chrome or Edge on a computer (ESP Web Tools, Apache-2.0, copy in `m5/ewt`). Source: `m5/firmware` (`pio run`; packet test: `g++ -std=c++17 test/test.cpp`). After a build, merge bootloader 0x1000, partitions 0x8000, boot_app0 0xe000 and firmware 0x10000 into `m5/vride-atom-lite.bin` with `esptool merge_bin`, and raise the version in `m5/manifest.json`.
+
 ## 3D view
 The **3D** button in the header opens a full-screen world built from the loaded route (or an invented loop when riding without one; that scenery is never written to the file). Use the bike menu to switch between Road, TT, Triathlon and Canyon TT. The original three bikes support seated, standing and automatic posture. The optional 3D view downloads about 13 MB on first use. `view3d.js` only reads ride state, so recording, ERG/SIM and uploads do not depend on it. If the device cannot keep up it lowers quality in steps and finally returns to the dashboard.
 

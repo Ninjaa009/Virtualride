@@ -312,6 +312,9 @@ button.dng{color:var(--bad)}
         <div class="grp"><h3>Heart rate</h3>
           <div class="row"><button id="cH">เชื่อมต่อสายคาดอก</button><span class="imsg" id="devH">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">DFA α1 ต้องใช้สายคาดอกที่ส่งค่า RR เช่น Polar H10 · ชุบน้ำแผ่นสายก่อนปั่น</p></div>
+        <div class="grp"><h3>Apple Watch ผ่าน M5Stack</h3>
+          <div class="row"><button id="cM">เชื่อมต่อ M5Stack</button><span class="imsg" id="devM">ยังไม่ได้เชื่อมต่อ</span></div>
+          <p class="note">ส่งวัตต์ รอบขา และความเร็วไปที่ Apple Watch เหมือน power meter · ต้องเปิดแอปนี้ค้างไว้ · <a href="m5/" style="color:inherit" target="_blank" rel="noopener">วิธีติดตั้งและจับคู่</a></p></div>
         <div class="grp"><h3>Demo</h3>
           <div class="row"><button id="cD">โหมดทดลอง (ไม่มีแหล่งวัตต์)</button></div>
           <div class="demo" id="demo"><span class="num" style="font-size:22px;width:80px" id="dwv">150 W</span><input type="range" id="dw" min="0" max="450" step="5" value="150" aria-label="วัตต์จำลอง"></div></div>
@@ -462,6 +465,6 @@ button.dng{color:var(--bad)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d9"></script>
 <script src="vo2.js?v=2"></script>
-<script src="app.js?v=vo4"></script>
+<script src="app.js?v=vo5"></script>
 </body>
 </html>
