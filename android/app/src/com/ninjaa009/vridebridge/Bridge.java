@@ -202,6 +202,13 @@ final class Bridge {
 
     private void advertise() {
         if (adv == null || server == null) return;
+        if (steady != null) { steady.wake(); return; }
+        if (Build.VERSION.SDK_INT >= 26 && !oldWay) {
+            steady = new Steady();
+            try { steady.start(); return; }
+            catch (SecurityException e) { steady = null; problem = "ยังไม่ได้อนุญาต Bluetooth"; return; }
+            catch (RuntimeException e) { steady = null; oldWay = true; }
+        }
         AdvertiseSettings set = new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).setTimeout(0).build();
         AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).addServiceUuid(new ParcelUuid(APP)).build();
@@ -211,6 +218,49 @@ final class Bridge {
         catch (SecurityException e) { problem = "ยังไม่ได้อนุญาต Bluetooth"; }
     }
     private final Runnable again = new Runnable() { @Override public void run() { if (on) advertise(); } };
+
+    private Steady steady;
+    private boolean oldWay;
+
+    /**
+     * One advertisement for the whole time that the bridge is on. Android gives every new advertisement a new random
+     * address, and a watch or an iPad lists each address as another device with the same name, so this one is woken
+     * up again when it stops, never replaced.
+     */
+    @android.annotation.TargetApi(26)
+    private final class Steady extends AdvertisingSetCallback {
+        private AdvertisingSet set;
+
+        void start() {
+            AdvertisingSetParameters p = new AdvertisingSetParameters.Builder().setLegacyMode(true).setConnectable(true).setScannable(true)
+                    .setInterval(AdvertisingSetParameters.INTERVAL_LOW).setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH).build();
+            AdvertiseData d = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(CPS)).addServiceUuid(new ParcelUuid(APP)).build();
+            AdvertiseData sr = new AdvertiseData.Builder().setIncludeDeviceName(!nameTooLong).build();
+            adv.startAdvertisingSet(p, d, sr, null, null, this);
+        }
+
+        /** Some phones stop when somebody connects. The same set goes on with the same address. */
+        void wake() { if (set != null) try { set.enableAdvertising(true, 0, 0); } catch (RuntimeException e) { /* Bluetooth is off */ } }
+        void stop() { try { adv.stopAdvertisingSet(this); } catch (RuntimeException e) { /* Bluetooth is off */ } }
+
+        @Override public void onAdvertisingSetStarted(AdvertisingSet s, int tx, int st) {
+            h.post(() -> {
+                if (steady != this) return;
+                if (st == ADVERTISE_SUCCESS) { set = s; advertising = true; problem = null; changed(); return; }
+                steady = null;
+                if (st == ADVERTISE_FAILED_DATA_TOO_LARGE && !nameTooLong) nameTooLong = true; else oldWay = true;
+                advertise();
+            });
+        }
+        @Override public void onAdvertisingEnabled(AdvertisingSet s, boolean yes, int st) {
+            h.post(() -> {
+                if (steady != this) return;
+                advertising = yes;
+                if (!yes) { h.removeCallbacks(again); h.postDelayed(again, 1000); }
+                changed();
+            });
+        }
+    }
 
     private final AdvertiseCallback advCb = new AdvertiseCallback() {
         @Override public void onStartSuccess(AdvertiseSettings s) { h.post(() -> { advertising = true; problem = null; changed(); }); }
@@ -233,6 +283,8 @@ final class Bridge {
         cpmSubs.clear();
         statSubs.clear();
         advertising = false;
+        if (steady != null) steady.stop();
+        steady = null;
         try { if (adv != null) adv.stopAdvertising(advCb); } catch (RuntimeException e) { /* Bluetooth is already off */ }
         try { if (server != null) server.close(); } catch (RuntimeException e) { /* same */ }
         adv = null;
@@ -316,7 +368,7 @@ final class Bridge {
                     ScanRecord rec = r.getScanRecord();
                     String n = rec == null ? null : rec.getDeviceName();
                     if (n == null) n = r.getDevice().getName();
-                    if (n != null && n.startsWith("VRide M5")) return; // a bridge, not a source
+                    if (n != null && (n.startsWith("VRide M5") || n.equals(a.getName()))) return; // a bridge or this device, not a source
                     String key = r.getDevice().getAddress();
                     if (n == null ? seen.add(key) : seen.add(key + "n")) f.device(r.getDevice(), n);
                 });

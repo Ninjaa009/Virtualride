@@ -80,7 +80,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         closePicker();
         List<BluetoothDevice> devs = new ArrayList<>();
         ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
-        picker = new AlertDialog.Builder(this).setTitle("กำลังค้นหา… หมุนบันไดให้เทรนเนอร์ตื่น")
+        picker = new AlertDialog.Builder(this).setTitle("กำลังค้นหา… หมุนบันไดให้ power meter ตื่น")
                 .setAdapter(names, (d, i) -> { b.stopScan(); b.useTrainer(devs.get(i), names.getItem(i)); })
                 .setNegativeButton("ยกเลิก", null).create();
         picker.setOnDismissListener(d -> { if (picker == d) { b.stopScan(); picker = null; } });
@@ -91,6 +91,8 @@ public final class MainActivity extends Activity implements Bridge.Listener {
                     if (n != null) { names.remove(names.getItem(i)); names.insert(n, i); }
                     return;
                 }
+                // the same name at a new address is the same thing seen again
+                for (int i = 0; n != null && i < devs.size(); i++) if (n.equals(names.getItem(i))) { devs.set(i, d); return; }
                 devs.add(d);
                 names.add(n == null ? "ไม่มีชื่อ " + d.getAddress() : n);
             });
@@ -211,7 +213,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         l.setPadding(0, px(10), 0, px(10));
         TextView t = text(16, false, Gravity.START);
         t.setText(label);
-        l.addView(t, new LinearLayout.LayoutParams(px(104), ViewGroup.LayoutParams.WRAP_CONTENT));
+        l.addView(t, new LinearLayout.LayoutParams(px(56), ViewGroup.LayoutParams.WRAP_CONTENT));
         l.addView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return l;
     }
@@ -245,17 +247,20 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         ctl.addView(note, lp(M, W, 0, 0, 0));
         inState = text(17, true, Gravity.START);
         outState = text(17, true, Gravity.START);
-        ctl.addView(row("รับค่าจาก", inState));
+        ctl.addView(row("เข้า", inState));
         ctl.addView(line());
-        ctl.addView(row("Apple Watch", outState));
+        ctl.addView(row("ออก", outState));
+        TextView ask = text(16, false, Gravity.START);
+        ask.setText("เอาวัตต์มาจาก");
+        ctl.addView(ask, lp(M, W, 0, 10, 0));
         LinearLayout src = box(this, LinearLayout.HORIZONTAL);
-        srcApp = button("แอป Virtualride", () -> b.setSource(Bridge.FROM_APP));
-        srcTrainer = button("เทรนเนอร์", () -> { b.setSource(Bridge.FROM_TRAINER); if (!b.hasTrainer()) choose(); });
-        src.addView(srcApp, lp(0, M, 1, 0, 0));
-        src.addView(srcTrainer, lp(0, M, 1, 0, 10));
-        ctl.addView(src, lp(M, W, 0, 8, 0));
+        srcApp = button("iPad ส่งมา", () -> b.setSource(Bridge.FROM_APP));
+        srcTrainer = button("Power meter", () -> { b.setSource(Bridge.FROM_TRAINER); if (!b.hasTrainer()) choose(); });
+        src.addView(srcTrainer, lp(0, M, 1, 0, 0));
+        src.addView(srcApp, lp(0, M, 1, 0, 10));
+        ctl.addView(src, lp(M, W, 0, 4, 0));
         LinearLayout mr = box(this, LinearLayout.HORIZONTAL);
-        pick = button("เลือกเทรนเนอร์", this::choose);
+        pick = button("เลือกตัว", this::choose);
         mr.addView(pick, lp(0, M, 1, 0, 0));
         mr.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 10));
         ctl.addView(meterRow = mr, lp(M, W, 0, 10, 0));
@@ -292,19 +297,19 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         String in;
         if (!b.on) in = "หยุดอยู่";
         else if (b.testing) in = "ค่าทดสอบ (ไม่ใช่ของจริง)";
-        else if (app) in = b.live ? "แอปกำลังส่งค่า" : "รอแอป · กดเชื่อมต่อในเมนูอุปกรณ์";
-        else if (!b.hasTrainer()) in = "ยังไม่ได้เลือกเทรนเนอร์";
+        else if (app) in = b.live ? "Virtualride กำลังส่งค่า" : "รอ Virtualride บน iPad";
+        else if (!b.hasTrainer()) in = "ยังไม่ได้เลือก power meter";
         else if (b.trainerState == Bridge.T_OK) in = b.trainerName + (b.live ? "" : " · รอวัตต์");
         else in = "กำลังหา " + b.trainerName + "…";
         put(inState, in);
         int n = b.watchers();
-        put(outState, !b.on || !b.advertising && n == 0 ? "ยังไม่ส่งสัญญาณ" : n == 0 ? "รอจับคู่ใน Settings > Bluetooth" : n == 1 ? "ต่อแล้ว" : "มีอุปกรณ์รับ " + n + " เครื่อง");
+        put(outState, !b.on || !b.advertising && n == 0 ? "ยังไม่ส่งสัญญาณ" : n == 0 ? "รอนาฬิกาหรือ iPad มาต่อ" : "ต่ออยู่ " + n + " เครื่อง");
         show(note, b.problem != null);
         if (b.problem != null) put(note, b.problem);
         look(srcApp, app);
         look(srcTrainer, !app);
         show(meterRow, !app);
-        put(pick, b.hasTrainer() ? "เปลี่ยนเทรนเนอร์" : "เลือกเทรนเนอร์");
+        put(pick, b.hasTrainer() ? "เปลี่ยนตัว" : "เลือกตัว");
         look(test, b.testing);
         test.setEnabled(b.on);
         put(go, b.on ? "หยุดส่ง" : "เริ่มส่ง");
