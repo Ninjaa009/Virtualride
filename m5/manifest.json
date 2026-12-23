@@ -1,6 +1,6 @@
 {
   "name": "Virtualride M5",
-  "version": "1.0",
+  "version": "1.1",
   "new_install_prompt_erase": false,
-  "builds": [{ "chipFamily": "ESP32", "parts": [{ "path": "vride-atom-lite.bin?v=1", "offset": 0 }] }]
+  "builds": [{ "chipFamily": "ESP32", "parts": [{ "path": "vride-atom-lite.bin?v=2", "offset": 0 }] }]
 }

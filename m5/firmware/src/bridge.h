@@ -65,3 +65,62 @@ class PowerMeter {
   uint32_t wheel_ = 0;
   int16_t power_ = 0;
 };
+
+// What the trainer says: FTMS Indoor Bike Data (0x2AD2) or Cycling Power Measurement (0x2A63).
+class TrainerData {
+ public:
+  Ride ride;
+  bool hasPower = false;
+  uint32_t powerAt = 0, cadAt = 0, speedAt = 0;  // ms
+
+  void reset() { *this = TrainerData(); }
+
+  // a packet may hold only some of the fields
+  bool ftms(const uint8_t *b, size_t n, uint32_t now) {
+    if (n < 2) return false;
+    uint16_t f = u16(b);
+    size_t o = 2;
+    if (!(f & 1)) { if (n < o + 2) return false; uint32_t v = u16(b + o); ride.speed = v > 15000 ? 15000 : v; speedAt = now; o += 2; }
+    if (f & 2) o += 2;
+    if (f & 4) { if (n < o + 2) return false; uint32_t v = u16(b + o) / 2; ride.cad = v > 220 ? 220 : v; cadAt = now; o += 2; }
+    if (f & 8) o += 2;
+    if (f & 16) o += 3;
+    if (f & 32) o += 2;
+    if (f & 64) { if (n < o + 2) return false; power((int16_t)u16(b + o), now); }
+    return true;
+  }
+
+  bool cps(const uint8_t *b, size_t n, uint32_t now) {
+    if (n < 4) return false;
+    uint16_t f = u16(b);
+    size_t o = 4;
+    power((int16_t)u16(b + 2), now);
+    if (f & 1) o += 1;
+    if (f & 4) o += 2;
+    if (f & 16) o += 6;
+    if ((f & 32) && n >= o + 4) {
+      uint16_t c = u16(b + o), t = u16(b + o + 2);
+      if (hasCrank_) {
+        uint16_t dc = c - crank_, dt = t - crankT_;
+        if (dc > 0 && dc < 50 && dt > 0) { uint32_t v = (dc * 61440u + dt / 2) / dt; ride.cad = v > 220 ? 220 : v; cadAt = now; }
+      }
+      hasCrank_ = true;
+      crank_ = c;
+      crankT_ = t;
+    }
+    return true;
+  }
+
+  // a silent sensor means zero, not its last number
+  void expire(uint32_t now, uint32_t ms) {
+    if (now - powerAt > ms) { ride.power = 0; hasPower = false; }
+    if (now - cadAt > ms) ride.cad = 0;
+    if (now - speedAt > ms) ride.speed = 0;
+  }
+
+ private:
+  static uint16_t u16(const uint8_t *b) { return b[0] | (b[1] << 8); }
+  void power(int p, uint32_t now) { ride.power = p < 0 ? 0 : p > 2500 ? 2500 : p; hasPower = true; powerAt = now; }
+  bool hasCrank_ = false;
+  uint16_t crank_ = 0, crankT_ = 0;
+};

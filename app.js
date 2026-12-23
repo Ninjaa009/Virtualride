@@ -227,8 +227,8 @@ function noBT(){if(navigator.bluetooth)return false;say('เบราว์เ�
 async function connectPowerSource(preferred){
   if(noBT())return;
   try{const service=preferred==='power'?S.CPS:S.FTMS;
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS]});
-    if(/^VRide M5/.test(dev.name||'')){say('นี่คือ M5Stack ไม่ใช่แหล่งวัตต์ · ใช้ปุ่มเชื่อมต่อ M5 / e-reader ด้านล่าง');return}
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,M5.SVC]});
+    if(isM5(dev))await m5HasTrainer(dev);
     const old=st.tDev;st.tDev=dev;st.tPref=preferred;
     dev.addEventListener('gattserverdisconnected',()=>{if(st.tDev===dev)reconnect('t')});
     if(old&&old!==dev&&old.gatt&&old.gatt.connected)old.gatt.disconnect();
@@ -236,7 +236,7 @@ async function connectPowerSource(preferred){
   catch(e){if(e.name!=='NotFoundError'){
     if(st.tDev&&(!st.tMode||!st.tDev.gatt.connected)){try{st.tDev.gatt.disconnect()}catch(x){}st.tDev=null;st.tMode='';st.tKind='';st.ctl=null}
     chip('t','bad');$('devT').textContent='เชื่อมต่อไม่ได้';
-    say('เชื่อมต่อไม่ได้: '+e.message+' (ปิดแอปอื่นที่เชื่อมอุปกรณ์นี้อยู่ก่อน)')}}
+    say(/^M5 /.test(e.message)?e.message:'เชื่อมต่อไม่ได้: '+e.message+' (ปิดแอปอื่นที่เชื่อมอุปกรณ์นี้อยู่ก่อน)')}}
 }
 $('cT').addEventListener('click',()=>connectPowerSource('trainer'));
 $('cP').addEventListener('click',()=>connectPowerSource('power'));
@@ -248,6 +248,12 @@ $('cH').addEventListener('click',async()=>{
 /* ---------- M5Stack bridge: sends power, cadence and speed on to an Apple Watch (see m5/) ---------- */
 const M5={SVC:'56520001-4d35-4000-8000-566972747561',RIDE:'56520002-4d35-4000-8000-566972747561',STAT:'56520003-4d35-4000-8000-566972747561'};
 const m5={dev:null,ch:null,busy:false,watch:0,test:false,bad:0};
+const isM5=d=>/^VRide M5/.test(d&&d.name||'');
+/* the bridge can stand in for a trainer only after one was chosen on m5/ui.html; without one it would just echo this app */
+async function m5HasTrainer(dev){let t=-1;
+  try{const v=await(await(await(await dev.gatt.connect()).getPrimaryService(M5.SVC)).getCharacteristic(M5.STAT)).readValue();t=v.byteLength>2?v.getUint8(2):-1}catch(e){log('อ่านสถานะ M5 ไม่ได้: '+e.message)}
+  if(t===2)return;if(!m5.dev||m5.dev!==dev)try{dev.gatt.disconnect()}catch(e){}
+  throw new Error(t===1?'M5 กำลังหาเทรนเนอร์อยู่ หมุนบันไดแล้วลองใหม่':'M5 ยังไม่ได้เลือกเทรนเนอร์ เปิดหน้าตั้งค่า M5 ก่อน')}
 function m5Show(t){const on=!!m5.ch;$('devM').textContent=t||(!m5.dev?'ยังไม่ได้เชื่อมต่อ':!on?'หลุด — กำลังต่อใหม่…':m5.test?'ตัวส่งกำลังส่งค่าจำลอง · จะเลิกเองเมื่อแอปส่งค่า':m5.watch?'ส่งค่าถึงนาฬิกาแล้ว':'ต่อแล้ว · รอนาฬิกา');
   $('cM').textContent=m5.dev?'เลิกเชื่อมต่อ':'เชื่อมต่อ M5 / e-reader'}
 function m5Stat(v){if(!v||v.byteLength<2)return;const w=v.getUint8(0),t=!!v.getUint8(1);if(w===m5.watch&&t===m5.test)return;
@@ -270,7 +276,8 @@ async function m5Send(){const c=m5.ch;if(!c||m5.busy)return;m5.busy=true;
 setInterval(m5Send,500);
 $('cM').addEventListener('click',async()=>{
   if(m5.dev){const d=m5.dev;m5.dev=null;m5.ch=null;m5.watch=0;m5.test=false;try{d.gatt.disconnect()}catch(e){}m5Show();return}
-  if(noBT())return;let dev=null;
+  if(noBT())return;if(isM5(st.tDev)){say('M5 ส่งค่าจากเทรนเนอร์ให้นาฬิกาเองอยู่แล้ว');return}
+  let dev=null;
   try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[M5.SVC]},{namePrefix:'VRide M5'}],optionalServices:[M5.SVC]});
     m5.dev=dev;m5Show('กำลังเชื่อมต่อ…');
     if(!dev.vrBound){dev.vrBound=true;dev.addEventListener('gattserverdisconnected',()=>m5Lost(dev))}

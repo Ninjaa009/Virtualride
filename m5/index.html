@@ -15,18 +15,20 @@ i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px
 <script type="module" src="ewt/install-button.js"></script></head>
 <body><main>
 <h1>ติดตั้ง Virtualride ลง M5Stack Atom Lite</h1>
-<p class="mut">ให้ Apple Watch เห็นวัตต์ รอบขา และความเร็วจากแอป เหมือนต่อ power meter</p>
+<p class="mut">ให้ Apple Watch เห็นวัตต์ รอบขา และความเร็ว เหมือนต่อ power meter · <a href="ui.html">ติดตั้งแล้ว ไปหน้าตั้งค่า</a></p>
 <ol>
 <li>เปิดหน้านี้ด้วย <b>Chrome</b> หรือ <b>Edge</b> บนคอม</li>
 <li>เสียบ Atom Lite เข้าคอมด้วยสาย USB-C ที่ส่งข้อมูลได้</li>
 <li>กดปุ่มข้างล่าง เลือกพอร์ต แล้วกด Install</li>
 </ol>
-<div class="go"><esp-web-install-button manifest="manifest.json?v=1">
+<div class="go"><esp-web-install-button manifest="manifest.json?v=2">
 <button slot="activate">ติดตั้งลง Atom Lite</button>
 <span slot="unsupported">เบราว์เซอร์นี้ติดตั้งไม่ได้ ให้เปิดหน้านี้ด้วย Chrome หรือ Edge บนคอม</span>
 <span slot="not-allowed">ต้องเปิดหน้านี้ผ่าน https</span>
 </esp-web-install-button></div>
 <p class="mut">การติดตั้งจะเขียนทับโปรแกรมเดิมในบอร์ด ถ้าไม่เห็นพอร์ต ให้ลองเปลี่ยนสาย USB ก่อน แล้วค่อยลง <a href="https://docs.m5stack.com/en/core/Atom-Lite" rel="noopener">FTDI driver ในหน้า Atom Lite ของ M5Stack</a></p>
+<h2>เลือก Smart Trainer</h2>
+<p>ติดตั้งเสร็จแล้ว เปิด <a href="ui.html"><b>หน้าตั้งค่า M5</b></a> เพื่อเลือกเทรนเนอร์ ใช้ได้ทั้งบนคอม (Chrome หรือ Edge) Android (Chrome) และ iPad (Bluefy)</p>
 <h2>ลองกับนาฬิกาโดยยังไม่ต้องปั่น</h2>
 <ol>
 <li>กดปุ่มบน Atom Lite หนึ่งครั้ง ไฟเป็นสีม่วง บอร์ดจะส่งค่าจำลองประมาณ 150 W 85 rpm</li>
@@ -37,16 +39,19 @@ i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px
 <h2>ตอนปั่นจริง</h2>
 <ol>
 <li>เสียบไฟ Atom Lite จากที่ชาร์จหรือ power bank</li>
-<li>ในแอป Virtualride เปิดเมนูอุปกรณ์ แล้วกด <b>เชื่อมต่อ M5 / e-reader</b></li>
+<li><b>ถ้าเลือกเทรนเนอร์ไว้ใน M5:</b> ในแอป Virtualride กด <b>เชื่อมต่อ Smart Trainer</b> แล้วเลือก VRide M5 หรือไม่เปิดแอปเลยก็ได้</li>
+<li><b>ถ้าไม่ได้เลือก:</b> ในแอปต่อเทรนเนอร์ตามปกติ แล้วกด <b>เชื่อมต่อ M5 / e-reader</b></li>
 <li>ไฟสีเขียวแปลว่าค่าถึงนาฬิกาแล้ว</li>
 </ol>
 <h2>สีไฟ</h2>
 <table>
 <tr><td><i class="bl" style="background:#2f6bff"></i>น้ำเงินกะพริบ</td><td>รอแอปและนาฬิกา</td></tr>
-<tr><td><i style="background:#2f6bff"></i>น้ำเงินค้าง</td><td>นาฬิกาต่อแล้ว รอค่าจากแอป</td></tr>
-<tr><td><i style="background:#e8a800"></i>เหลือง</td><td>แอปส่งค่าแล้ว รอนาฬิกา</td></tr>
-<tr><td><i style="background:#1fa34a"></i>เขียว</td><td>ค่าจากแอปถึงนาฬิกาแล้ว</td></tr>
+<tr><td><i style="background:#2f6bff"></i>น้ำเงินค้าง</td><td>ต่อแล้ว รอค่าวัตต์</td></tr>
+<tr><td><i class="bl" style="background:#fff;border:1px solid #888"></i>ขาวกะพริบ</td><td>กำลังหาเทรนเนอร์ที่เลือกไว้</td></tr>
+<tr><td><i style="background:#e8a800"></i>เหลือง</td><td>ได้ค่าแล้ว รอนาฬิกา</td></tr>
+<tr><td><i style="background:#1fa34a"></i>เขียว</td><td>ค่าถึงนาฬิกาแล้ว</td></tr>
 <tr><td><i style="background:#9b45d6"></i>ม่วง</td><td>กำลังส่งค่าจำลอง</td></tr>
+<tr><td><i style="background:#d83a2e"></i>แดง</td><td>ลืมเทรนเนอร์แล้ว (กดปุ่มค้าง 5 วินาที)</td></tr>
 </table>
 <p style="margin-top:32px"><a href="../">กลับไปแอป Virtualride</a></p>
 </main></body></html>
