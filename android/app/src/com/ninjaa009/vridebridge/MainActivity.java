@@ -2,7 +2,7 @@ package com.ninjaa009.vridebridge;
 
 import android.Manifest;
 import android.app.*;
-import android.bluetooth.*;
+import android.bluetooth.BluetoothAdapter;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -16,141 +16,179 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 
-/** One screen, black on white with no motion so that it suits an e-ink display. */
-public final class MainActivity extends Activity implements Bridge.Listener {
-    private static final int ASK_ON = 1, ASK_TRAINER = 2, ASK_BT = 3;
-    private Bridge b;
-    private TextView power, cad, speed, inState, outState, note;
-    private TextView go, pick, test;
-    private Dialog picker;
+/**
+ * The M5 bridge's screen: what it measures, and the settings of m5/ui.html. Black on white with no motion so that it
+ * suits an e-ink display.
+ */
+public final class MainActivity extends Activity implements M5.Listener {
+    private static final int ASK = 1, ASK_BT = 2;
+    private static final String LOOKING = "กำลังค้นหา… หมุนบันไดให้ power meter ตื่น";
+    private M5 m;
+    private TextView power, cad, speed, inState, outState, note, pick, test;
+    private View buttons;
+    private AlertDialog picker;
+    private final List<M5.Sensor> sensors = new ArrayList<>();
+    private ArrayAdapter<String> names;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private boolean askedOnce;
     private float dp;
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
         dp = getResources().getDisplayMetrics().density;
-        b = Bridge.get(this);
+        m = new M5(this, this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         build();
-        if (s == null && !b.on) turnOn();
     }
 
-    @Override protected void onStart() { super.onStart(); b.listener = this; changed(); }
-    @Override protected void onStop() { b.listener = null; closePicker(); super.onStop(); }
+    // a look at another app keeps the link; longer away gives the place on the board back
+    private final Runnable leave = new Runnable() { @Override public void run() { m.stop(); } };
+    @Override protected void onStart() { super.onStart(); h.removeCallbacks(leave); go(false); changed(); }
+    @Override protected void onStop() { closePicker(); h.postDelayed(leave, 20000); super.onStop(); }
+    @Override protected void onDestroy() { h.removeCallbacks(leave); m.stop(); super.onDestroy(); }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); build(); changed(); }
 
-    /* ---------- actions ---------- */
-    private boolean need(int code, String... perms) {
-        List<String> l = new ArrayList<>();
-        for (String p : perms) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) l.add(p);
-        if (l.isEmpty()) return false;
-        requestPermissions(l.toArray(new String[0]), code);
+    /* ---------- connecting ---------- */
+    private static String[] perms() {
+        return Build.VERSION.SDK_INT >= 31 ? new String[]{"android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"}
+                : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+    }
+
+    private boolean allowed() {
+        for (String p : perms()) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
         return true;
     }
 
-    private void turnOn() {
-        if (Build.VERSION.SDK_INT >= 31 && need(ASK_ON, "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE")) return;
-        BluetoothAdapter a = b.adapter();
-        if (a != null && !a.isEnabled()) { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ASK_BT); return; }
-        b.start();
-        KeepService.set(this, true);
-    }
-
-    private void turnOff() { b.stop(); KeepService.set(this, false); }
-
-    private void choose() {
-        boolean asked = Build.VERSION.SDK_INT >= 31
-                ? need(ASK_TRAINER, "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-                : need(ASK_TRAINER, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION);
-        if (asked) return;
-        LocationManager m = (LocationManager) getSystemService(LOCATION_SERVICE);
-        if (m != null && !m.isProviderEnabled(LocationManager.GPS_PROVIDER) && !m.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            new AlertDialog.Builder(this).setTitle("เปิดตำแหน่งก่อน").setMessage("Android ต้องเปิดตำแหน่ง (Location) ไว้ ถึงจะค้นหาเทรนเนอร์ผ่าน Bluetooth ได้ แอปนี้ไม่เก็บตำแหน่ง")
-                    .setPositiveButton("เปิดการตั้งค่า", (d, w) -> { try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); } catch (ActivityNotFoundException e) { toast("เปิดจากการตั้งค่าของเครื่อง"); } })
-                    .setNegativeButton("ยกเลิก", null).show();
+    /** By itself when the app opens, or because the person tapped the message. */
+    private void go(boolean tapped) {
+        if (m.state != M5.OFF) return;
+        if (!allowed()) {
+            m.problem = "ยังไม่ได้อนุญาต Bluetooth · แตะที่นี่เพื่ออนุญาต";
+            if (tapped || !askedOnce) { askedOnce = true; requestPermissions(perms(), ASK); }
             return;
         }
-        if (!b.on) { turnOn(); if (!b.on) return; }
-        showPicker();
+        BluetoothAdapter a = m.adapter();
+        if (a != null && !a.isEnabled()) {
+            m.problem = "Bluetooth ปิดอยู่ · แตะที่นี่เพื่อเปิด";
+            if (tapped) startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ASK_BT);
+            return;
+        }
+        LocationManager l = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (Build.VERSION.SDK_INT < 31 && l != null && !l.isProviderEnabled(LocationManager.GPS_PROVIDER) && !l.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            m.problem = "เปิดตำแหน่ง (Location) ก่อน Android รุ่นนี้ถึงจะหา M5 ได้ · แตะที่นี่";
+            if (tapped) try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); } catch (ActivityNotFoundException e) { toast("เปิดจากการตั้งค่าของเครื่อง"); }
+            return;
+        }
+        m.start();
     }
 
-    private void showPicker() {
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code != ASK || r.length == 0) return;
+        go(false);
+        // refused for good: Android shows no question any more
+        if (!allowed() && !shouldShowRequestPermissionRationale(perms()[0])) m.problem = "เปิดการตั้งค่าของเครื่อง → แอป → VRide M5 → สิทธิ์ แล้วอนุญาตอุปกรณ์ใกล้เคียง (หรือตำแหน่ง)";
+        changed();
+    }
+
+    @Override protected void onActivityResult(int code, int res, Intent i) { if (code == ASK_BT) { go(false); changed(); } }
+    private void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+
+    /* ---------- choosing the power meter: the board does the looking ---------- */
+    private void choose() {
         closePicker();
-        List<BluetoothDevice> devs = new ArrayList<>();
-        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
-        picker = new AlertDialog.Builder(this).setTitle("กำลังค้นหา… หมุนบันไดให้ power meter ตื่น")
-                .setAdapter(names, (d, i) -> { b.stopScan(); b.useTrainer(devs.get(i), names.getItem(i)); })
-                .setNegativeButton("ยกเลิก", null).create();
-        picker.setOnDismissListener(d -> { if (picker == d) { b.stopScan(); picker = null; } });
-        boolean ok;
-        try {
-            ok = b.scan((d, n) -> {
-                for (int i = 0; i < devs.size(); i++) if (devs.get(i).equals(d)) {
-                    if (n != null) { names.remove(names.getItem(i)); names.insert(n, i); }
-                    return;
-                }
-                // the same name at a new address is the same thing seen again
-                for (int i = 0; n != null && i < devs.size(); i++) if (n.equals(names.getItem(i))) { devs.set(i, d); return; }
-                devs.add(d);
-                names.add(n == null ? "ไม่มีชื่อ " + d.getAddress() : n);
-            });
-        } catch (SecurityException e) { ok = false; }
-        if (ok) picker.show(); else { picker = null; toast("ค้นหาไม่ได้ · เช็กว่าเปิด Bluetooth และอนุญาตแล้ว"); }
+        names = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        AlertDialog.Builder q = new AlertDialog.Builder(this).setTitle(LOOKING)
+                .setAdapter(names, (d, i) -> { M5.Sensor s = sensors.get(i); m.use(s); toast("กำลังให้ M5 ต่อ " + title(s)); })
+                .setNegativeButton("ปิด", null).setPositiveButton("ค้นหาอีกครั้ง", null);
+        if (m.link > 0) q.setNeutralButton("เลิกใช้ตัวเดิม", (d, w) -> m.forget());
+        AlertDialog p = picker = q.create();
+        p.setOnDismissListener(d -> { if (picker == d) picker = null; });
+        p.show();
+        p.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> search());
+        search();
     }
 
-    /** The four values of Virtualride's "Rider & bike" that its speed formula uses. */
+    private void search() {
+        if (picker == null) return;
+        sensors.clear();
+        names.clear();
+        picker.setTitle(LOOKING);
+        picker.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
+        m.scan();
+        h.removeCallbacks(late);
+        h.postDelayed(late, 16000);
+    }
+    private final Runnable late = new Runnable() { @Override public void run() { scanEnded(); } };
+
+    private static String title(M5.Sensor s) { return s.name.isEmpty() ? "ไม่มีชื่อ " + s.addr : s.name; }
+
+    @Override public void found(M5.Sensor s) {
+        if (picker == null) return;
+        String t = title(s) + (s.trainer ? "\nSmart Trainer" : "\nPower Meter") + (s.rssi > -65 ? " · ใกล้" : "") + (s.addr.equals(m.sensorAddr) ? " · ใช้อยู่" : "");
+        for (int i = 0; i < sensors.size(); i++) if (sensors.get(i).addr.equals(s.addr)) {
+            if (s.name.isEmpty()) return;
+            sensors.set(i, s);
+            names.remove(names.getItem(i));
+            names.insert(t, i);
+            return;
+        }
+        sensors.add(s);
+        names.add(t);
+    }
+
+    @Override public void scanEnded() {
+        h.removeCallbacks(late);
+        if (picker == null) return;
+        picker.setTitle(sensors.isEmpty() ? "ไม่พบ · หมุนบันได และปิดแอปอื่นที่ต่อ power meter อยู่" : "แตะชื่อเพื่อเลือก");
+        picker.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(true);
+    }
+
+    private void closePicker() { Dialog p = picker; picker = null; h.removeCallbacks(late); if (p != null) p.dismiss(); }
+
+    /** The four values of Virtualride's "Rider & bike" that the board's speed formula uses. */
     private void speedSettings() {
-        String[] names = {"น้ำหนักตัว (kg)", "น้ำหนักจักรยาน (kg)", "CdA (m²)", "Crr"};
-        EditText[] in = new EditText[names.length];
+        if (m.body == null) { toast("ต้องลงโปรแกรม M5 รุ่น 1.2 ขึ้นไปก่อน"); return; }
+        String[] label = {"น้ำหนักตัว (kg)", "น้ำหนักจักรยาน (kg)", "CdA (m²)", "Crr"};
+        EditText[] in = new EditText[label.length];
         LinearLayout l = box(this, LinearLayout.VERTICAL);
         l.setPadding(px(24), px(8), px(24), 0);
         TextView why = text(15, false, Gravity.START);
-        why.setText("ใช้สูตรเดียวกับ Virtualride แบบทางราบ ใส่ให้ตรงกับแท็บตั้งค่าในแอป");
+        why.setText("M5 คิดความเร็วจากวัตต์ด้วยสูตรเดียวกับ Virtualride แบบทางราบ ใส่ให้ตรงกับแท็บค่าตั้งในแอป");
         l.addView(why);
-        for (int i = 0; i < names.length; i++) {
+        for (int i = 0; i < label.length; i++) {
             LinearLayout r = box(this, LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
             TextView t = text(16, true, Gravity.START);
-            t.setText(names[i]);
+            t.setText(label[i]);
             in[i] = new EditText(this);
             in[i].setSingleLine();
             in[i].setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            in[i].setText(num(b.speed.set[i]));
+            in[i].setText(M5.num(m.body[i]));
             r.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3, 0, 0));
             r.addView(in[i], lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2, 0, 10));
             l.addView(r);
         }
         ScrollView sc = new ScrollView(this);
         sc.addView(l);
-        new AlertDialog.Builder(this).setTitle("ค่าคิดความเร็ว").setView(sc).setNegativeButton("ยกเลิก", null)
-                .setPositiveButton("บันทึก", (d, w) -> {
-                    StringBuilder bad = new StringBuilder();
-                    for (int i = 0; i < in.length; i++) {
-                        boolean ok;
-                        try { ok = b.setSpeed(i, Double.parseDouble(in[i].getText().toString().trim().replace(',', '.'))); }
-                        catch (NumberFormatException e) { ok = false; }
-                        if (!ok) bad.append(bad.length() > 0 ? " · " : "").append(names[i]).append(' ').append(num(Speed.MIN[i])).append("–").append(num(Speed.MAX[i]));
-                    }
-                    if (bad.length() > 0) toast("ไม่ได้บันทึก ต้องอยู่ในช่วง " + bad);
-                }).show();
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("ค่าคิดความเร็ว").setView(sc).setNegativeButton("ยกเลิก", null).setPositiveButton("บันทึก", null).create();
+        d.show();
+        d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            double[] x = new double[in.length];
+            boolean good = true;
+            for (int i = 0; i < in.length; i++) {
+                try { x[i] = Double.parseDouble(in[i].getText().toString().trim().replace(',', '.')); } catch (NumberFormatException e) { x[i] = -1; }
+                boolean ok = M5.fits(i, x[i]);
+                in[i].setError(ok ? null : M5.num(M5.MIN[i]) + "–" + M5.num(M5.MAX[i]));
+                good &= ok;
+            }
+            if (!good) return;
+            if (m.state != M5.ON) { toast("M5 หลุด ยังไม่ได้บันทึก"); return; }
+            m.setBody(x);
+            d.dismiss();
+        });
     }
-
-    private static String num(double x) { return new java.math.BigDecimal(String.format(Locale.ROOT, "%.4f", x)).stripTrailingZeros().toPlainString(); }
-
-    private void closePicker() { Dialog p = picker; if (p != null) p.dismiss(); }
-
-    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        boolean ok = r.length > 0;
-        for (int i = 0; i < r.length; i++)
-            // with only the approximate location Android finds no sensors
-            if (r[i] != PackageManager.PERMISSION_GRANTED) ok = false;
-        if (!ok) { toast(code == ASK_TRAINER ? "ต้องอนุญาตอุปกรณ์ใกล้เคียงและตำแหน่งแบบแม่นยำ ถึงจะค้นหาเทรนเนอร์ได้" : "ต้องอนุญาตอุปกรณ์ใกล้เคียง ถึงจะส่งค่าได้"); return; }
-        if (code == ASK_ON) turnOn(); else if (code == ASK_TRAINER) choose();
-    }
-
-    @Override protected void onActivityResult(int code, int res, Intent i) { if (code == ASK_BT && res == RESULT_OK) turnOn(); }
-    private void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
     /* ---------- screen ---------- */
     private int px(float v) { return Math.round(v * dp); }
@@ -212,7 +250,7 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         l.setPadding(0, px(10), 0, px(10));
         TextView t = text(16, false, Gravity.START);
         t.setText(label);
-        l.addView(t, new LinearLayout.LayoutParams(px(108), ViewGroup.LayoutParams.WRAP_CONTENT));
+        l.addView(t, new LinearLayout.LayoutParams(px(84), ViewGroup.LayoutParams.WRAP_CONTENT));
         l.addView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return l;
     }
@@ -242,24 +280,23 @@ public final class MainActivity extends Activity implements Bridge.Listener {
         LinearLayout ctl = box(this, LinearLayout.VERTICAL);
         note = text(16, true, Gravity.START);
         note.setPadding(px(12), px(10), px(12), px(10));
+        note.setOnClickListener(v -> { go(true); changed(); });
         look(note, true);
         ctl.addView(note, lp(M, W, 0, 0, 0));
         inState = text(17, true, Gravity.START);
         outState = text(17, true, Gravity.START);
-        ctl.addView(row("Power meter", inState));
+        ctl.addView(row("รับจาก", inState));
         ctl.addView(line());
         ctl.addView(row("ส่งต่อให้", outState));
-        LinearLayout mr = box(this, LinearLayout.HORIZONTAL);
+        LinearLayout set = box(this, LinearLayout.VERTICAL);
         pick = button("เลือก power meter", this::choose);
-        mr.addView(pick, lp(0, M, 1, 0, 0));
-        mr.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 10));
-        ctl.addView(mr, lp(M, W, 0, 8, 0));
+        set.addView(pick, lp(M, W, 0, 0, 0));
         LinearLayout end = box(this, LinearLayout.HORIZONTAL);
-        test = button("ค่าทดสอบ", () -> b.setTesting(!b.testing));
-        go = button("", () -> { if (b.on) turnOff(); else turnOn(); });
-        end.addView(test, lp(0, M, 1, 0, 0));
-        end.addView(go, lp(0, M, 1, 0, 10));
-        ctl.addView(end, lp(M, W, 0, 10, 0));
+        test = button("ค่าทดสอบ", () -> m.test(!m.testing()));
+        end.addView(button("ค่าคิดความเร็ว", this::speedSettings), lp(0, M, 1, 0, 0));
+        end.addView(test, lp(0, M, 1, 0, 10));
+        set.addView(end, lp(M, W, 0, 10, 0));
+        ctl.addView(buttons = set, lp(M, W, 0, 8, 0));
 
         LinearLayout root = box(this, wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         root.setPadding(px(20), px(16), px(20), px(20));
@@ -280,26 +317,22 @@ public final class MainActivity extends Activity implements Bridge.Listener {
 
     @Override public void changed() {
         if (power == null) return;
-        boolean data = b.on && (b.testing || b.live), none = !b.hasTrainer();
-        put(power, data ? String.valueOf(b.power) : "--");
-        put(cad, data ? String.valueOf(Math.round(b.cad)) : "--");
-        put(speed, data ? String.format(Locale.ROOT, "%.1f", b.kmh) : "--");
-        String in;
-        if (!b.on) in = "หยุดอยู่";
-        else if (b.testing) in = "ค่าทดสอบ (ไม่ใช่ของจริง)";
-        else if (none) in = "ยังไม่ได้เลือก";
-        else if (b.trainerState == Bridge.T_OK) in = b.trainerName + (b.live ? "" : " · รอวัตต์");
-        else in = "กำลังหา " + b.trainerName + "…";
-        put(inState, in);
-        int n = b.watchers();
-        put(outState, !b.on || !b.advertising && n == 0 ? "ยังไม่ส่งสัญญาณ" : n == 0 ? "รอนาฬิกาหรือ iPad มาต่อ" : "ต่ออยู่ " + n + " เครื่อง");
-        show(note, b.problem != null);
-        if (b.problem != null) put(note, b.problem);
+        boolean on = m.fresh(), data = m.live(), none = on && m.link == 0;
+        put(power, data ? String.valueOf(m.power) : "--");
+        put(cad, data ? String.valueOf(m.cad) : "--");
+        put(speed, data ? String.format(Locale.ROOT, "%.1f", m.kmh) : "--");
+        String msg = m.problem != null ? m.problem : on ? null : m.state == M5.OFF ? "แตะที่นี่เพื่อเชื่อมต่อ M5"
+                : m.state == M5.LOOK ? "กำลังหา M5… เสียบไฟแล้ววางไว้ใกล้ๆ" : m.state == M5.JOIN ? "กำลังเชื่อมต่อ M5…" : "รอข้อมูลจาก M5…";
+        show(note, msg != null);
+        if (msg != null) put(note, msg);
+        put(inState, !on ? "–" : m.testing() ? "ค่าทดสอบ (ไม่ใช่ของจริง)" : none ? "ยังไม่ได้เลือก"
+                : m.link == 2 ? m.sensor + (m.erg ? " · คุม ERG ได้" : "") : "กำลังหา " + m.sensor + "… หมุนบันได");
+        // Virtualride on a smart trainer does not listen to the power meter, so the board reports it apart
+        put(outState, !on ? "–" : m.watchers > 0 || m.app ? "ต่ออยู่ " + Math.max(1, m.watchers) + " เครื่อง" : "รอนาฬิกาหรือ iPad มาต่อ");
+        show(buttons, on);
         look(pick, none);
         put(pick, none ? "เลือก power meter" : "เปลี่ยน power meter");
-        look(test, b.testing);
-        test.setEnabled(b.on);
-        put(go, b.on ? "หยุดส่ง" : "เริ่มส่ง");
-        look(go, !b.on);
+        look(test, m.testing());
+        if (picker != null && m.state != M5.ON) closePicker();
     }
 }

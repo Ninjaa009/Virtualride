@@ -13,66 +13,49 @@ public class AppTest{
  static void shot(Activity a,int w,int h,String n)throws Exception{View v=a.findViewById(android.R.id.content);v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);
   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);c.drawColor(Color.WHITE);v.draw(c);View in=((ViewGroup)((ViewGroup)v).getChildAt(0)).getChildAt(0);System.out.println("SHOT "+n+" view "+w+"x"+h+" content height "+in.getHeight());
   try(FileOutputStream o=new FileOutputStream(System.getProperty("java.io.tmpdir")+"/"+n+".png")){b.compress(Bitmap.CompressFormat.PNG,100,o);}}
- static BluetoothGattServer srv(Bridge b){return ReflectionHelpers.getField(b,"server");}
- ActivityController<MainActivity> ac;MainActivity a;Bridge b;
- void open(){Application app=RuntimeEnvironment.getApplication();ReflectionHelpers.setStaticField(Bridge.class,"one",null);
-  shadowOf(app).grantPermissions("android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_ADVERTISE","android.permission.BLUETOOTH_SCAN","android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION");
-  BluetoothAdapter ad=((BluetoothManager)app.getSystemService(Context.BLUETOOTH_SERVICE)).getAdapter();shadowOf(ad).setEnabled(true);shadowOf(ad).setState(BluetoothAdapter.STATE_ON);
-  ac=Robolectric.buildActivity(MainActivity.class);a=ac.setup().get();b=Bridge.get(a);run(300);}
- @Test @Config(sdk=33,qualifiers="th-w600dp-h800dp-port-hdpi") public void output()throws Exception{
-  open();assertTrue(b.on);BluetoothGattServer s=srv(b);assertNotNull(s);BluetoothGattServerCallback cb=ReflectionHelpers.getField(b,"serverCb");
-  run(4000);System.out.println("1 "+T(a)+" adv="+b.advertising+" problem="+b.problem+" services="+s.getServices().size());assertTrue(b.advertising);shot(a,900,1200,"a_wait");
-  BluetoothGattCharacteristic cpm=ReflectionHelpers.getField(b,"cpm");Reading r=ReflectionHelpers.getField(b,"trainer");
-  BluetoothDevice ipad=ShadowBluetoothDevice.newInstance("AA:00:00:00:00:01"),watch=ShadowBluetoothDevice.newInstance("AA:00:00:00:00:02");
-  cb.onConnectionStateChange(ipad,0,2);cb.onConnectionStateChange(watch,0,2);
-  ShadowBluetoothLeAdvertiser sa=shadowOf((BluetoothLeAdvertiser)ReflectionHelpers.getField(b,"adv"));Object one=ReflectionHelpers.getField(b,"steady");
-  run(3000);for(int i=0;i<5;i++){cb.onConnectionStateChange(watch,0,0);run(2000);cb.onConnectionStateChange(watch,0,2);run(2000);}
-  System.out.println("1c advertisements after 6 connections: set "+sa.getAdvertisingSetRequestCount()+" old "+sa.getAdvertisementRequestCount());
-  assertEquals(1,sa.getAdvertisingSetRequestCount()+sa.getAdvertisementRequestCount());assertNotNull(one);assertSame(one,ReflectionHelpers.getField(b,"steady"));
-  tap(a,"ค่าทดสอบ");run(1200);System.out.println("2 test "+T(a));assertTrue(b.testing);assertEquals(30,b.kmh,0);tap(a,"ค่าทดสอบ");assertFalse(b.testing);
-  cb.onDescriptorWriteRequest(watch,2,cpm.getDescriptor(Bridge.CCCD),false,true,0,new byte[]{1,0});cb.onDescriptorWriteRequest(ipad,2,cpm.getDescriptor(Bridge.CCCD),false,true,0,new byte[]{1,0});
-  r.meter(new byte[]{0,0,(byte)231,0},SystemClock.elapsedRealtime());run(1100);
-  System.out.println("3 live "+T(a));assertEquals(231,b.power);assertEquals(2,b.watchers());assertTrue(T(a).contains("ต่ออยู่ 2 เครื่อง"));
-  assertEquals(231,cpm.getValue()[2]&255);shot(a,900,1200,"a_live");
-  run(6000);System.out.println("4 silent "+T(a));assertEquals(0,b.power);assertFalse(b.live);
-  cb.onConnectionStateChange(watch,0,0);run(1500);assertEquals(1,b.watchers());
-  tap(a,"หยุดส่ง");assertFalse(b.on);assertNull(srv(b));tap(a,"เริ่มส่ง");assertTrue(b.on);
-  a.sendBroadcast(new Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.STATE_OFF));run(100);assertNull(srv(b));assertNotNull(b.problem);
-  a.sendBroadcast(new Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.STATE_ON));run(100);assertNotNull(srv(b));
-  KeepService k=Robolectric.setupService(KeepService.class);k.onStartCommand(new Intent(),0,1);k.onTaskRemoved(null);assertFalse(b.on);k.onDestroy();ac.pause().stop().destroy();}
- @Test @Config(sdk=33,qualifiers="th-w800dp-h560dp-land-hdpi") public void trainerSource()throws Exception{
-  open();tap(a,"เลือก power meter");System.out.println("T1 "+T(a));Dialog d=ShadowDialog.getLatestDialog();assertTrue(d.isShowing());
-  BluetoothDevice kick=ShadowBluetoothDevice.newInstance("AA:00:00:00:00:09");
-  ScanCallback sc=ReflectionHelpers.getField(b,"scanCb");sc.onScanResult(1,new ScanResult(kick,null,-50,0));run(100);
-  {ScanRecord rec=ReflectionHelpers.callStaticMethod(ScanRecord.class,"parseFromBytes",ReflectionHelpers.ClassParameter.from(byte[].class,new byte[]{5,9,'P','M','4','2'}));
-   for(int i=1;i<5;i++)sc.onScanResult(1,new ScanResult(ShadowBluetoothDevice.newInstance("BB:00:00:00:00:0"+i),rec,-50,0));run(100);}ListView lv=((AlertDialog)d).getListView();assertEquals("one line per name",2,lv.getAdapter().getCount());System.out.println("T2 list "+lv.getAdapter().getCount()+" "+lv.getAdapter().getItem(0));
-  shadowOf(lv).performItemClick(0);run(200);System.out.println("T3 "+T(a)+" scanning="+(ReflectionHelpers.getField(b,"scanCb")!=null)+" dialog="+d.isShowing());
-  BluetoothGatt g=ReflectionHelpers.getField(b,"gatt");BluetoothGattCallback gc=ReflectionHelpers.getField(b,"gattCb");
-  BluetoothGattService sv=new BluetoothGattService(Bridge.FTMS,0);BluetoothGattCharacteristic ibd=new BluetoothGattCharacteristic(Bridge.IBD,16,1);ibd.addDescriptor(new BluetoothGattDescriptor(Bridge.CCCD,17));sv.addCharacteristic(ibd);shadowOf(g).addDiscoverableService(sv);
-  gc.onConnectionStateChange(g,0,2);run(500);gc.onServicesDiscovered(g,0);run(50);
-  BluetoothGatt g2=ReflectionHelpers.getField(b,"gatt");if(g2!=g)System.out.println("T3b gatt replaced (write refused by the simulator)");
-  gc.onDescriptorWrite(g2==null?g:g2,ibd.getDescriptor(Bridge.CCCD),0);run(50);
-  for(int i=0;i<4;i++){ibd.setValue(new byte[]{0x44,0,(byte)0x7a,0x0d,(byte)178,0,(byte)212,0});gc.onCharacteristicChanged(g2==null?g:g2,ibd);run(500);}
-  System.out.println("T4 "+T(a)+" state="+b.trainerState);assertEquals(212,b.power);assertEquals(89,Math.round(b.cad));assertTrue("speed from power, not the trainer's 34.5: "+b.kmh,b.kmh>3&&b.kmh<15);shot(a,1200,840,"b_land");
-  gc.onConnectionStateChange(ReflectionHelpers.getField(b,"gatt"),8,0);run(200);System.out.println("T5 lost "+T(a));assertEquals(Bridge.T_WAIT,b.trainerState);
-  run(5000);assertEquals(0,b.power);assertNotNull(ReflectionHelpers.getField(b,"gatt"));
-  tap(a,"หยุดส่ง");assertEquals(Bridge.T_NONE,b.trainerState);assertNull(ReflectionHelpers.getField(b,"gatt"));}
  static List<EditText> edits(View v,List<EditText> o){if(v instanceof EditText)o.add((EditText)v);else if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)edits(((ViewGroup)v).getChildAt(i),o);return o;}
- /** A crank power meter with no speed: the watch must still get wheel turns. */
- @Test @Config(sdk=33,qualifiers="th-w600dp-h800dp-port-hdpi") public void meterSpeed()throws Exception{
-  open();tap(a,"ค่าคิดความเร็ว");AlertDialog d=(AlertDialog)ShadowDialog.getLatestDialog();
-  List<EditText> e=edits(d.getWindow().getDecorView(),new ArrayList<>());assertEquals(4,e.size());System.out.println("S1 "+e.get(0).getText()+" "+e.get(1).getText()+" "+e.get(2).getText()+" "+e.get(3).getText());
-  e.get(0).setText("66.5");e.get(1).setText("8");e.get(2).setText("5");e.get(3).setText("0,005");d.getButton(DialogInterface.BUTTON_POSITIVE).performClick();run(50);
-  assertArrayEquals(new double[]{66.5,8,.32,.005},b.speed.set,1e-6);System.out.println("S2 toast "+ShadowToast.getTextOfLatestToast());
-  ReflectionHelpers.setStaticField(Bridge.class,"one",null);assertArrayEquals(new double[]{66.5,8,.32,.005},Bridge.get(a).speed.set,1e-6);ReflectionHelpers.setStaticField(Bridge.class,"one",b);
-  Reading r=ReflectionHelpers.getField(b,"trainer");BluetoothGattCharacteristic cpm=ReflectionHelpers.getField(b,"cpm");byte[] m=new byte[8];m[0]=0x20;m[2]=97;int c=0,t=0;
-  for(int i=0;i<90;i++){c++;t+=853;m[4]=(byte)c;m[6]=(byte)t;m[7]=(byte)(t>>8);r.meter(m.clone(),SystemClock.elapsedRealtime());run(833);}
-  byte[] v=cpm.getValue();System.out.println("S3 "+b.power+" W "+b.cad+" rpm "+b.kmh+" km/h wheel "+((v[4]&255)|(v[5]&255)<<8)+" "+T(a));assertTrue(b.kmh>22&&b.kmh<28);assertTrue(((v[4]&255)|(v[5]&255)<<8)>150);
-  shot(a,900,1200,"d_meter");run(12000);System.out.println("S4 stopped "+b.kmh);assertEquals(0,b.kmh,0);}
- @Test @Config(sdk=33) public void sameAsApp()throws Exception{ // numbers from core.js, made by speed.js
-  BufferedReader in=new BufferedReader(new FileReader(System.getenv("SPEEDS")));String l;Speed s=null;double w=0;int n=0;
-  while((l=in.readLine())!=null){String[] x=l.split(" ");if(x[0].equals("set")){s=new Speed();for(int i=0;i<4;i++)assertTrue(s.put(i,Double.parseDouble(x[i+1])));continue;}
-   double k=s.step(Double.parseDouble(x[1]),80,Double.parseDouble(x[0]));w=Math.max(w,Math.abs(k-Double.parseDouble(x[2])));n++;}
-  System.out.println("P "+n+" steps, largest difference "+w+" km/h");assertTrue(n>1000&&w<1e-6);}
- @Test @Config(sdk=33,qualifiers="th-w360dp-h640dp-port-xhdpi") public void small()throws Exception{open();b.problem="ชิป Bluetooth ของเครื่องนี้ส่งสัญญาณเป็น sensor ไม่ได้ · ใช้ M5Stack แทน";a.changed();shot(a,720,1280,"c_small");}
+ static final String[] P={"android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"};
+ ActivityController<MainActivity> ac;MainActivity a;M5 m;BluetoothAdapter ad;
+ BluetoothGattCharacteristic evt,cmd;
+ <T>T g(String f){return ReflectionHelpers.getField(m,f);}
+ void open(boolean allow,boolean radio){Application app=RuntimeEnvironment.getApplication();if(allow)shadowOf(app).grantPermissions(P);
+  ad=((BluetoothManager)app.getSystemService(Context.BLUETOOTH_SERVICE)).getAdapter();shadowOf(ad).setEnabled(radio);shadowOf(ad).setState(radio?BluetoothAdapter.STATE_ON:BluetoothAdapter.STATE_OFF);
+  ac=Robolectric.buildActivity(MainActivity.class);a=ac.setup().get();m=ReflectionHelpers.getField(a,"m");run(300);}
+ static ScanRecord rec(String n){byte[] b=new byte[n.length()+2];b[0]=(byte)(n.length()+1);b[1]=9;for(int i=0;i<n.length();i++)b[i+2]=(byte)n.charAt(i);return ReflectionHelpers.callStaticMethod(ScanRecord.class,"parseFromBytes",ReflectionHelpers.ClassParameter.from(byte[].class,b));}
+ void see(String n,String addr){ScanCallback c=g("scanCb");c.onScanResult(1,new ScanResult(ShadowBluetoothDevice.newInstance(addr),rec(n),-50,0));run(100);}
+ /** Goes through the steps that Android would report for a board that answers. */
+ void joins(){see("VRide M5","AA:00:00:00:00:01");assertEquals(M5.JOIN,m.state);BluetoothGatt q=g("gatt");BluetoothGattCallback cb=g("gattCb");
+  BluetoothGattService s=new BluetoothGattService(M5.SVC,0);evt=new BluetoothGattCharacteristic(M5.EVT,16,1);evt.addDescriptor(new BluetoothGattDescriptor(M5.CCCD,17));cmd=new BluetoothGattCharacteristic(M5.CMD,12,16);s.addCharacteristic(evt);s.addCharacteristic(cmd);shadowOf(q).addDiscoverableService(s);
+  cb.onConnectionStateChange(q,0,2);run(500);cb.onMtuChanged(q,247,0);run(50);cb.onServicesDiscovered(q,0);run(50);
+  if(g("gatt")==null){ReflectionHelpers.setField(m,"gatt",q);ReflectionHelpers.setField(m,"cmd",cmd);m.state=M5.JOIN;ReflectionHelpers.callInstanceMethod(m,"stopScan");System.out.println("  (the simulator refused the descriptor write)");}
+  cb.onDescriptorWrite(q,evt.getDescriptor(M5.CCCD),0);run(50);assertEquals(M5.ON,m.state);}
+ void says(String l){byte[] b=(l+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);BluetoothGattCallback cb=g("gattCb");for(int i=0;i<b.length;i+=20){evt.setValue(Arrays.copyOfRange(b,i,Math.min(b.length,i+20)));cb.onCharacteristicChanged(g("gatt"),evt);}run(20);}
+ static String st(String src,int p,int c,double k,int w,int t,String n,int e,int ap){return "{\"v\":\"1.2\",\"s\":\""+src+"\",\"p\":"+p+",\"c\":"+c+",\"k\":"+k+",\"w\":"+w+",\"t\":"+t+",\"tn\":\""+n+"\",\"ta\":\""+(n.isEmpty()?"":"c1:22:33:44:55:77")+"\",\"e\":"+e+",\"a\":"+ap+",\"q\":[70,9,0.32,0.004]}";}
+ String sent(){run(300);String v=new String(cmd.getValue());BluetoothGattCallback cb=g("gattCb");cb.onCharacteristicWrite(g("gatt"),cmd,0);run(1500);return v;}
+ @Test @Config(sdk=33,qualifiers="th-w600dp-h800dp-port-hdpi") public void dashboard()throws Exception{
+  open(true,true);System.out.println("1 "+T(a));assertEquals(M5.LOOK,m.state);assertTrue(T(a).contains("--"));assertNull(f(a.findViewById(android.R.id.content),"เลือก power meter"));shot(a,900,1200,"a_look");
+  see("ASSIOMA 12","AA:00:00:00:00:05");assertEquals("a power meter is not the board",M5.LOOK,m.state);
+  joins();System.out.println("2 "+T(a));assertFalse(m.fresh());says("9,\"k\":3}");says(st("none",0,0,0,0,0,"",0,0));System.out.println("3 "+T(a));assertTrue(T(a).contains("ยังไม่ได้เลือก"));shot(a,900,1200,"b_none");
+  tap(a,"เลือก power meter");AlertDialog d=(AlertDialog)ShadowDialog.getLatestDialog();assertTrue(d.isShowing());assertEquals("SCAN",sent());
+  for(int i=0;i<3;i++)says("{\"d\":\"c1:22:33:44:55:77\",\"y\":1,\"n\":\""+(i>0?"ASSIOMA 12":"")+"\",\"r\":-50,\"f\":0}");says("{\"d\":\"e1:22:33:44:55:66\",\"y\":0,\"n\":\"KICKR วัด\",\"r\":-80,\"f\":1}");says("{\"scan\":0}");
+  ListView lv=d.getListView();System.out.println("4 "+lv.getAdapter().getCount()+" "+lv.getAdapter().getItem(0)+" / "+lv.getAdapter().getItem(1)+" / "+shadowOf(d).getTitle());assertEquals(2,lv.getAdapter().getCount());
+  d.getButton(DialogInterface.BUTTON_POSITIVE).performClick();assertEquals("SCAN",sent());assertEquals(0,lv.getAdapter().getCount());says("{\"d\":\"c1:22:33:44:55:77\",\"y\":1,\"n\":\"ASSIOMA 12\",\"r\":-50,\"f\":0}");
+  shadowOf(lv).performItemClick(0);assertEquals("USE c1:22:33:44:55:77 1 ASSIOMA 12",sent());assertFalse(d.isShowing());
+  says(st("none",0,0,0,1,1,"ASSIOMA 12",0,0));System.out.println("5 "+T(a));assertFalse(m.live());
+  says(st("trainer",231,88,34.1,2,2,"ASSIOMA 12",0,0));System.out.println("6 "+T(a));assertTrue(T(a).containsAll(Arrays.asList("231","88","34.1","ASSIOMA 12","ต่ออยู่ 2 เครื่อง")));shot(a,900,1200,"c_live");
+  tap(a,"ค่าทดสอบ");assertEquals("TEST 1",sent());says(st("test",150,85,30,2,2,"ASSIOMA 12",0,0));assertTrue(m.testing());tap(a,"ค่าทดสอบ");assertEquals("TEST 0",sent());
+  tap(a,"ค่าคิดความเร็ว");says(st("trainer",231,88,34.1,2,2,"ASSIOMA 12",0,0));d=(AlertDialog)ShadowDialog.getLatestDialog();List<EditText> e=edits(d.getWindow().getDecorView(),new ArrayList<>());System.out.println("7 "+e.get(0).getText()+" "+e.get(1).getText()+" "+e.get(2).getText()+" "+e.get(3).getText());
+  e.get(0).setText("66.5");e.get(2).setText("5");e.get(3).setText("0,005");d.getButton(DialogInterface.BUTTON_POSITIVE).performClick();assertTrue(d.isShowing());System.out.println("8 "+e.get(2).getError()+" "+e.get(0).getError());e.get(2).setText("0.3");
+  says(st("trainer",231,88,34.1,2,2,"ASSIOMA 12",0,0));d.getButton(DialogInterface.BUTTON_POSITIVE).performClick();assertFalse(d.isShowing());assertEquals("SET 66.5 9 0.3 0.005",sent());
+  says(st("trainer",200,88,34.1,2,2,"ASSIOMA 12",0,0));tap(a,"เปลี่ยน power meter");d=(AlertDialog)ShadowDialog.getLatestDialog();sent();d.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();assertEquals("FORGET",sent());
+  // silence, then gone, then back
+  says(st("trainer",200,88,34.1,2,2,"ASSIOMA 12",0,0));run(5500);System.out.println("9 silent "+T(a));assertTrue(T(a).contains("--"));assertEquals(M5.ON,m.state);run(7000);assertEquals(M5.LOOK,m.state);run(4000);joins();says(st("trainer",210,88,34.1,2,2,"KICKR",1,1));assertTrue(T(a).contains("210"));
+  ((BluetoothGattCallback)g("gattCb")).onConnectionStateChange(g("gatt"),8,0);run(50);System.out.println("10 lost "+T(a));assertEquals(M5.LOOK,m.state);run(3000);assertNotNull(g("scanCb"));
+  a.sendBroadcast(new Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.STATE_OFF));run(100);assertNotNull(m.problem);a.sendBroadcast(new Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.STATE_ON));run(100);assertNull(m.problem);
+  ac.pause().stop();run(5000);assertEquals(M5.LOOK,m.state);ac.start().resume();run(30000);assertNotEquals(M5.OFF,m.state);ac.pause().stop();run(21000);assertEquals("gives the board's place back",M5.OFF,m.state);ac.start().resume();run(100);assertEquals(M5.LOOK,m.state);ac.pause().stop().destroy();}
+ @Test @Config(sdk=33,qualifiers="th-w800dp-h560dp-land-hdpi") public void wide()throws Exception{open(true,true);joins();says(st("trainer",212,89,33.4,2,2,"ASSIOMA DUO 12345",0,0));shot(a,1200,840,"d_wide");}
+ @Test @Config(sdk=33,qualifiers="th-w360dp-h640dp-port-xhdpi") public void small()throws Exception{open(true,true);joins();says(st("trainer",1212,89,33.4,2,2,"KICKR CORE 5A12",1,1));shot(a,720,1280,"e_small");}
+ @Test @Config(sdk=33) public void refused(){open(false,true);System.out.println("R1 "+T(a));assertEquals(M5.OFF,m.state);a.onRequestPermissionsResult(1,P,new int[]{-1,-1});System.out.println("R2 "+T(a));shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(P);ac.pause().stop().start().resume();run(50);assertEquals(M5.LOOK,m.state);}
+ @Test @Config(sdk=33) public void radioOff(){open(true,false);System.out.println("O "+T(a));assertEquals(M5.OFF,m.state);TextView t=f(a.findViewById(android.R.id.content),"Bluetooth ปิดอยู่ · แตะที่นี่เพื่อเปิด");t.performClick();assertEquals(BluetoothAdapter.ACTION_REQUEST_ENABLE,shadowOf(a).getNextStartedActivityForResult().intent.getAction());}
+ @Test @Config(sdk=28) public void olderAndroid(){Application app=RuntimeEnvironment.getApplication();shadowOf(app).grantPermissions("android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION");android.location.LocationManager l=(android.location.LocationManager)app.getSystemService(Context.LOCATION_SERVICE);shadowOf(l).setProviderEnabled("gps",false);shadowOf(l).setProviderEnabled("network",false);open(false,true);System.out.println("L "+T(a));assertEquals(M5.OFF,m.state);shadowOf(l).setProviderEnabled("gps",true);ac.pause().stop().start().resume();assertEquals(M5.LOOK,m.state);}
 }

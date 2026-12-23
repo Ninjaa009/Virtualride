@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VRide Bridge สำหรับ Android</title>
+<title>VRide M5 สำหรับ Android</title>
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#14171a;--mut:#5b636b;--ln:#d9dde1;--acc:#0b62d6}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1113;--fg:#e8ebee;--mut:#9aa3ab;--ln:#2a3036;--acc:#5aa2ff}}
@@ -13,33 +13,23 @@ table{width:100%;border-collapse:collapse}td{padding:9px 0;border-top:1px solid 
 i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}.bl{animation:b 1.4s steps(2) infinite}@keyframes b{50%{opacity:.15}}@media(prefers-reduced-motion:reduce){.bl{animation:none}}
 </style></head>
 <body><main>
-<h1>VRide Bridge สำหรับ Android</h1>
-<p class="mut">รับค่าจาก power meter โชว์วัตต์ รอบขา และความเร็วบน e-reader แล้วส่งต่อให้ Apple Watch และ iPad เหมือน power meter ตัวหนึ่ง</p>
-<div class="go"><a class="dl" href="vride-bridge.apk?v=4" download="vride-bridge.apk">ดาวน์โหลด APK (เวอร์ชัน 1.3)</a></div>
+<h1>VRide M5 สำหรับ Android</h1>
+<p class="mut">หน้าจอของ M5Stack บน e-reader ดูวัตต์ รอบขา และความเร็วตัวใหญ่ เลือก power meter และตั้งค่า M5 ได้เหมือน<a href="../m5/ui.html">หน้าเว็บ</a></p>
+<div class="go"><a class="dl" href="vride-m5.apk?v=5" download="vride-m5.apk">ดาวน์โหลด APK (เวอร์ชัน 2.0)</a></div>
 <h2>ติดตั้ง</h2>
 <ol>
-<li>เปิดหน้านี้บน e-reader แล้วกดดาวน์โหลด (ใช้ Android 6 ขึ้นไป)</li>
+<li>ลง<a href="../m5/">โปรแกรมใน M5</a> เวอร์ชัน 1.2 จากคอมก่อน</li>
+<li>เปิดหน้านี้บน e-reader แล้วกดดาวน์โหลด (ใช้ Android 6 ขึ้นไป) ลงทับแอป VRide Bridge ตัวเดิมได้เลย</li>
 <li>แตะไฟล์ที่โหลดมา ถ้าเครื่องถาม ให้อนุญาตติดตั้งแอปจากเบราว์เซอร์นี้</li>
-<li>เปิดแอป แล้วอนุญาต <b>อุปกรณ์ใกล้เคียง</b></li>
+<li>เปิดแอป แล้วอนุญาต <b>อุปกรณ์ใกล้เคียง</b> (Android 11 ลงไปจะถามตำแหน่งแทน และต้องเปิด Location ไว้)</li>
 </ol>
-<p class="mut" style="margin-top:12px">ถ้าแอปขึ้นว่าชิป Bluetooth ส่งสัญญาณไม่ได้ แปลว่าเครื่องนั้นใช้ไม่ได้ ให้ใช้ <a href="../m5/">M5Stack Atom Lite</a> แทน</p>
-<h2>ลองกับนาฬิกาโดยยังไม่ต้องปั่น</h2>
+<h2>ใช้งาน</h2>
 <ol>
-<li>กด <b>ค่าทดสอบ</b> แอปจะส่งค่าจำลองประมาณ 150 W 85 rpm</li>
-<li>บน Apple Watch เปิด Settings → Bluetooth ดูใต้ Health Devices แล้วแตะชื่อ e-reader</li>
-<li>เปิด Workout → Indoor Cycle แล้วเลื่อนไปหน้า Power</li>
+<li>เสียบไฟ M5 แล้วเปิดแอป แอปจะหาและต่อ M5 เอง</li>
+<li>ครั้งแรก กด <b>เลือก power meter</b> หมุนบันได แล้วแตะชื่อ M5 จะจำไว้</li>
+<li>กด <b>ค่าคิดความเร็ว</b> แล้วใส่น้ำหนัก CdA และ Crr ให้ตรงกับแท็บค่าตั้งใน Virtualride</li>
+<li>ให้ Apple Watch และ iPad ต่อที่ชื่อ <b>VRide M5</b></li>
 </ol>
-<h2>อัปเดตจากเวอร์ชันเก่า</h2>
-<p>ติดตั้งทับของเดิมได้เลย ค่าที่ตั้งไว้ไม่หาย แล้วให้นาฬิกา Forget ชื่อ e-reader เก่าทุกอันและจับคู่ใหม่หนึ่งครั้ง</p>
-<h2>ต่อใช้งาน</h2>
-<ol>
-<li><b>e-reader:</b> หมุนบันไดให้ power meter ตื่น กด <b>เลือก power meter</b> แล้วแตะชื่อ รอให้วัตต์ขึ้น ตอนค้นหาต้องเปิดตำแหน่ง (Location)</li>
-<li><b>Apple Watch:</b> Settings → Bluetooth แล้วแตะชื่อ e-reader</li>
-<li><b>Virtualride บน iPad:</b> เปิดเมนูอุปกรณ์ กด <b>เชื่อมต่อ Power Meter</b> แล้วเลือกชื่อ e-reader</li>
-</ol>
-<p class="mut" style="margin-top:12px">ใช้อ่านค่าอย่างเดียว คุม ERG ไม่ได้ ถ้าจะซ้อมแบบ ERG ให้ใช้ <a href="../m5/">M5Stack</a></p>
-<h2>ความเร็ว</h2>
-<p>คิดจากวัตต์ด้วยสูตรเดียวกับ Virtualride แบบทางราบ กด <b>ค่าคิดความเร็ว</b> แล้วใส่น้ำหนัก CdA และ Crr ให้ตรงกับแท็บตั้งค่าใน Virtualride</p>
-<p class="mut" style="margin-top:12px">ปิดจอหรือสลับไปแอปอื่นได้ แอปยังส่งค่าต่อ กด <b>หยุดส่ง</b> หรือปัดแอปทิ้งเมื่อปั่นเสร็จ</p>
+<p class="mut" style="margin-top:12px">แอปนี้เป็นจอกับรีโมต M5 เป็นตัวส่งค่า ปิดแอปหรือปิดจอแล้วนาฬิกากับ iPad ยังได้ค่าต่อ</p>
 <p style="margin-top:32px"><a href="../">กลับไปแอป Virtualride</a></p>
 </main></body></html>

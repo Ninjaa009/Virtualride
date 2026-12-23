@@ -1,5 +1,5 @@
 // g++ -std=c++17 test/test.cpp -o /tmp/t && /tmp/t   -> one hex packet per line for the app's own parser
-// /tmp/t FILE compares the speed formula with core.js; FILE comes from android/test/speed.js
+// /tmp/t FILE compares the speed formula with core.js; FILE comes from speed.js
 #include <cstdio>
 #include <cstring>
 #include "../src/bridge.h"
