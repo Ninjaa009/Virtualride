@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VRide Bridge สำหรับ Android</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#14171a;--mut:#5b636b;--ln:#d9dde1;--acc:#0b62d6}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1113;--fg:#e8ebee;--mut:#9aa3ab;--ln:#2a3036;--acc:#5aa2ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,"Noto Sans Thai","Leelawadee UI",sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 20px 64px}h1{font-size:26px;line-height:1.3;margin:0 0 6px}h2{font-size:18px;margin:36px 0 8px}
+p{margin:0 0 12px}.mut{color:var(--mut)}ol,ul{padding-left:22px;margin:0}li{margin:0 0 10px}a{color:var(--acc)}
+.go{margin:22px 0;padding:20px;border:1px solid var(--ln);border-radius:6px}
+.dl{display:inline-block;text-decoration:none;font:inherit;font-weight:600;color:#fff;background:#0b62d6;border:0;border-radius:4px;padding:12px 20px;cursor:pointer}.dl:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+table{width:100%;border-collapse:collapse}td{padding:9px 0;border-top:1px solid var(--ln);vertical-align:top}td:first-child{width:150px;white-space:nowrap}
+i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}.bl{animation:b 1.4s steps(2) infinite}@keyframes b{50%{opacity:.15}}@media(prefers-reduced-motion:reduce){.bl{animation:none}}
+</style></head>
+<body><main>
+<h1>VRide Bridge สำหรับ Android</h1>
+<p class="mut">ให้ e-reader โชว์วัตต์ รอบขา และความเร็ว พร้อมส่งต่อไปที่ Apple Watch เหมือน power meter</p>
+<div class="go"><a class="dl" href="vride-bridge.apk?v=1" download="vride-bridge.apk">ดาวน์โหลด APK (เวอร์ชัน 1.0)</a></div>
+<h2>ติดตั้ง</h2>
+<ol>
+<li>เปิดหน้านี้บน e-reader แล้วกดดาวน์โหลด (ใช้ Android 6 ขึ้นไป)</li>
+<li>แตะไฟล์ที่โหลดมา ถ้าเครื่องถาม ให้อนุญาตติดตั้งแอปจากเบราว์เซอร์นี้</li>
+<li>เปิดแอป แล้วอนุญาต <b>อุปกรณ์ใกล้เคียง</b></li>
+</ol>
+<p class="mut" style="margin-top:12px">ถ้าแอปขึ้นว่าชิป Bluetooth ส่งสัญญาณไม่ได้ แปลว่าเครื่องนั้นใช้ไม่ได้ ให้ใช้ <a href="../m5/">M5Stack Atom Lite</a> แทน</p>
+<h2>ลองกับนาฬิกาโดยยังไม่ต้องปั่น</h2>
+<ol>
+<li>กด <b>ค่าทดสอบ</b> แอปจะส่งค่าจำลองประมาณ 150 W 85 rpm</li>
+<li>บน Apple Watch เปิด Settings → Bluetooth ดูใต้ Health Devices แล้วแตะชื่อ e-reader</li>
+<li>เปิด Workout → Indoor Cycle แล้วเลื่อนไปหน้า Power</li>
+</ol>
+<h2>เลือกว่ารับค่าจากไหน</h2>
+<table>
+<tr><td><b>แอป Virtualride</b></td><td>แอปบน iPad ยังคุม ERG และความชัน ใน iPad เปิดเมนูอุปกรณ์ กด <b>เชื่อมต่อ M5 / e-reader</b> แล้วเลือกชื่อ e-reader</td></tr>
+<tr><td><b>เทรนเนอร์</b></td><td>e-reader ต่อเทรนเนอร์เองโดยไม่ใช้ iPad อ่านค่าอย่างเดียว คุม ERG ไม่ได้ ต้องเปิดตำแหน่ง (Location) ตอนค้นหา</td></tr>
+</table>
+<p class="mut" style="margin-top:12px">ปิดจอหรือสลับไปแอปอื่นได้ แอปยังส่งค่าต่อ กด <b>หยุดส่ง</b> หรือปัดแอปทิ้งเมื่อปั่นเสร็จ</p>
+<p style="margin-top:32px"><a href="../">กลับไปแอป Virtualride</a></p>
+</main></body></html>

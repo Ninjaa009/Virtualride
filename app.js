@@ -228,7 +228,7 @@ async function connectPowerSource(preferred){
   if(noBT())return;
   try{const service=preferred==='power'?S.CPS:S.FTMS;
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS]});
-    if(/^VRide M5/.test(dev.name||'')){say('นี่คือ M5Stack ไม่ใช่แหล่งวัตต์ · ใช้ปุ่มเชื่อมต่อ M5Stack ด้านล่าง');return}
+    if(/^VRide M5/.test(dev.name||'')){say('นี่คือ M5Stack ไม่ใช่แหล่งวัตต์ · ใช้ปุ่มเชื่อมต่อ M5 / e-reader ด้านล่าง');return}
     const old=st.tDev;st.tDev=dev;st.tPref=preferred;
     dev.addEventListener('gattserverdisconnected',()=>{if(st.tDev===dev)reconnect('t')});
     if(old&&old!==dev&&old.gatt&&old.gatt.connected)old.gatt.disconnect();
@@ -248,8 +248,8 @@ $('cH').addEventListener('click',async()=>{
 /* ---------- M5Stack bridge: sends power, cadence and speed on to an Apple Watch (see m5/) ---------- */
 const M5={SVC:'56520001-4d35-4000-8000-566972747561',RIDE:'56520002-4d35-4000-8000-566972747561',STAT:'56520003-4d35-4000-8000-566972747561'};
 const m5={dev:null,ch:null,busy:false,watch:0,test:false,bad:0};
-function m5Show(t){const on=!!m5.ch;$('devM').textContent=t||(!m5.dev?'ยังไม่ได้เชื่อมต่อ':!on?'หลุด — กำลังต่อใหม่…':m5.test?'M5 กำลังส่งค่าจำลอง · จะเลิกเองเมื่อแอปส่งค่า':m5.watch?'ส่งค่าถึงนาฬิกาแล้ว':'ต่อแล้ว · รอนาฬิกา');
-  $('cM').textContent=m5.dev?'เลิกเชื่อมต่อ M5Stack':'เชื่อมต่อ M5Stack'}
+function m5Show(t){const on=!!m5.ch;$('devM').textContent=t||(!m5.dev?'ยังไม่ได้เชื่อมต่อ':!on?'หลุด — กำลังต่อใหม่…':m5.test?'ตัวส่งกำลังส่งค่าจำลอง · จะเลิกเองเมื่อแอปส่งค่า':m5.watch?'ส่งค่าถึงนาฬิกาแล้ว':'ต่อแล้ว · รอนาฬิกา');
+  $('cM').textContent=m5.dev?'เลิกเชื่อมต่อ':'เชื่อมต่อ M5 / e-reader'}
 function m5Stat(v){if(!v||v.byteLength<2)return;const w=v.getUint8(0),t=!!v.getUint8(1);if(w===m5.watch&&t===m5.test)return;
   if(w&&!m5.watch)log('นาฬิกาต่อกับ M5 แล้ว');m5.watch=w;m5.test=t;m5Show()}
 async function m5Setup(dev){
@@ -257,7 +257,7 @@ async function m5Setup(dev){
   try{const q=await s.getCharacteristic(M5.STAT);q.addEventListener('characteristicvaluechanged',e=>{if(m5.dev===dev)m5Stat(e.target.value)});await q.startNotifications()}catch(e){log('M5 ไม่บอกสถานะนาฬิกา: '+e.message)}
   if(m5.dev!==dev){try{dev.gatt.disconnect()}catch(e){}return}
   m5.ch=c;m5.bad=0;m5.busy=false;m5.watch=0;m5.test=false;log('เชื่อมต่อ '+(dev.name||'M5Stack'));m5Show()}
-async function m5Lost(dev){if(m5.dev!==dev||dev.vrTry)return;dev.vrTry=0;m5.ch=null;m5.watch=0;log('M5Stack หลุด');m5Show();
+async function m5Lost(dev){if(m5.dev!==dev||dev.vrTry)return;dev.vrTry=0;m5.ch=null;m5.watch=0;log('ตัวส่งไปนาฬิกาหลุด');m5Show();
   while(m5.dev===dev&&!m5.ch){dev.vrTry++;await sleep(Math.min(15000,2000*dev.vrTry));if(m5.dev!==dev)break;try{await m5Setup(dev)}catch(e){}}
   dev.vrTry=0}
 function m5Bytes(){const p=Math.max(0,Math.min(2500,Math.round(st.power||0))),c=Math.max(0,Math.min(220,Math.round(st.cad||0))),k=st.running&&!st.auto?Math.max(0,Math.min(15000,Math.round(st.phys.v*360))):0;
@@ -274,9 +274,9 @@ $('cM').addEventListener('click',async()=>{
   try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[M5.SVC]},{namePrefix:'VRide M5'}],optionalServices:[M5.SVC]});
     m5.dev=dev;m5Show('กำลังเชื่อมต่อ…');
     if(!dev.vrBound){dev.vrBound=true;dev.addEventListener('gattserverdisconnected',()=>m5Lost(dev))}
-    await m5Setup(dev);if(m5.dev===dev)say('เชื่อมต่อ M5Stack แล้ว')}
+    await m5Setup(dev);if(m5.dev===dev)say('เชื่อมต่อ '+(dev.name||'ตัวส่ง')+' แล้ว')}
   catch(e){if(dev&&m5.dev===dev){m5.dev=null;m5.ch=null;try{dev.gatt.disconnect()}catch(x){}}
-    m5Show();if(e.name!=='NotFoundError'){m5Show('เชื่อมต่อไม่ได้');say('เชื่อมต่อ M5Stack ไม่ได้: '+e.message)}}});
+    m5Show();if(e.name!=='NotFoundError'){m5Show('เชื่อมต่อไม่ได้');say('เชื่อมต่อตัวส่งไม่ได้: '+e.message)}}});
 function stopDemo(){st.demo=false;$('demo').classList.remove('show');$('cD').textContent='โหมดทดลอง (ไม่มีแหล่งวัตต์)';chips();pre()}
 $('cD').addEventListener('click',()=>{if(st.demo){stopDemo();return}
   st.demo=true;$('demo').classList.add('show');$('cD').textContent='ปิดโหมดทดลอง';chips();pre();say('โหมดทดลอง: เลื่อนแถบเพื่อกำหนดวัตต์')});

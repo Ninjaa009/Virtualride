@@ -1,0 +1,6 @@
+// Run after build.sh with the same TOOLS, and KEEP set to a folder that build.sh fills. libs/: classes.jar of androidx.test:monitor:1.7.0 and androidx.tracing:tracing:1.1.0
+plugins{id 'java'}
+repositories{google();maven{url 'https://maven-central.storage-download.googleapis.com/maven2/'};mavenCentral()}
+dependencies{testImplementation 'org.robolectric:robolectric:4.13';testImplementation 'junit:junit:4.13.2';testImplementation files(''+System.getenv('KEEP')+'/cls');testCompileOnly files(System.getenv('TOOLS')+'/aa33.jar');testRuntimeOnly fileTree('libs');testRuntimeOnly files(System.getenv('TOOLS')+'/aa33.jar')}
+test{testLogging{showStandardStreams=true;exceptionFormat='full';events 'passed','failed'};maxHeapSize='3g';systemProperty 'robolectric.dependency.repo.url','https://maven-central.storage-download.googleapis.com/maven2';systemProperty 'robolectric.dependency.repo.id','gmirror';outputs.upToDateWhen{false}
+ for(p in ['https.proxyHost','https.proxyPort','javax.net.ssl.trustStore','javax.net.ssl.trustStoreType'])if(System.getProperty(p))systemProperty p,System.getProperty(p)}
