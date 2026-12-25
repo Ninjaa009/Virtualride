@@ -352,6 +352,7 @@ button.dng{color:var(--bad)}
           <label class="tog"><input type="checkbox" id="loop">ถึงปลายทางแล้ววนกลับจุดเริ่ม</label></div>
         <div class="grp"><h3>Recording</h3>
           <label class="tog"><input type="checkbox" id="autop">Auto-pause เมื่อหยุดปั่น</label>
+          <label class="tog"><input type="checkbox" id="ergez">ERG: ลดแรงต้านเมื่อรอบขาต่ำกว่า 50 rpm และค่อย ๆ เพิ่มหลังพัก</label>
           <label class="tog"><input type="checkbox" id="autolap">Auto-lap ทุกช่วงของแผนซ้อม</label>
           <label class="tog"><input type="checkbox" id="sound">เสียงนับถอยหลัง / เตือน HR</label></div>
         <div class="grp"><h3>Display</h3>
@@ -460,10 +461,10 @@ button.dng{color:var(--bad)}
 <div class="lock" id="lock"><div class="unl" id="unl"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#1d262d" stroke-width="3"/><circle class="p" cx="18" cy="18" r="15.9" fill="none" stroke-width="3" pathLength="100" transform="rotate(-90 18 18)"/></svg>กดค้างเพื่อปลดล็อก</div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="core.js"></script>
+<script src="core.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d9"></script>
 <script src="vo2.js?v=2"></script>
-<script src="app.js?v=vo10"></script>
+<script src="app.js?v=vo11"></script>
 </body>
 </html>

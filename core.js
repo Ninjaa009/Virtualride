@@ -151,6 +151,26 @@ var VR = (function(){
     dv.setUint16(14+B.length,crc16(out,0,14+B.length),true);
     return out}
 
+  /* ---------- ERG that lets the legs recover ----------
+     Keeps ERG on but asks for easy watts while the rider is stopped or paused, or when cadence falls under 50 rpm for 2.5 s;
+     once the legs turn again (60 rpm for 2 s) the target comes back over 15 s.
+     s = {easy, lowT, okT, upT} is kept by the caller; i = {t ms, tgt W, cad rpm or null, power W, moving, ftp}. Returns watts to send. */
+  var ERG={LOW:50,OK:60,LOW_MS:2500,OK_MS:2000,UP_MS:15000};
+  function ergEase(s,i){
+    var easy=Math.min(i.tgt,Math.max(50,Math.round(i.ftp*0.4))),
+      lost=i.cad===0&&i.power>=easy*0.5,cad=lost?null:i.cad,       // 0 rpm at real power is a cadence reading gone missing
+      low=cad!=null?cad<ERG.LOW:i.power<easy*0.3,ok=cad!=null?cad>=ERG.OK:i.power>=easy*0.5;
+    if(!i.moving){s.easy=true;s.okT=s.lowT=null;return easy}
+    if(s.easy){
+      if(!ok){s.okT=null;return easy}
+      if(s.okT==null)s.okT=i.t;
+      if(i.t-s.okT<ERG.OK_MS)return easy;
+      s.easy=false;s.lowT=null;s.upT=i.t}
+    if(low){if(s.lowT==null)s.lowT=i.t;if(i.t-s.lowT>=ERG.LOW_MS){s.easy=true;s.okT=null;return easy}}else s.lowT=null;
+    var f=s.upT==null?1:(i.t-s.upT)/ERG.UP_MS;
+    if(f>=1){s.upT=null;return i.tgt}
+    return easy+(i.tgt-easy)*f}
+
   /* ---------- BLE parsers ---------- */
   function parseIBD(dv){var f=dv.getUint16(0,true),o=2,r={};
     if(!(f&1)){r.speed=dv.getUint16(o,true)/100;o+=2}
@@ -208,6 +228,6 @@ var VR = (function(){
   function hrCapFrom(text){if(!text)return null;var m=String(text).match(/cap\s*(\d{2,3})/i)||String(text).match(/HR\s*[≤<]=?\s*(\d{2,3})/i);var v=m?+m[1]:null;return v&&v>80&&v<220?v:null}
 
   return {hav:hav,buildRoute:buildRoute,at:at,grade:grade,gradeAhead:gradeAhead,step:step,np:np,best:best,stats:stats,a1Threshold:a1Threshold,
-    buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
+    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
 })();
 if(typeof module!=='undefined')module.exports=VR;
