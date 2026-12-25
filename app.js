@@ -23,7 +23,7 @@ let toastT=0;
 function say(t,ms_){log(t);const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),ms_||2800)}
 
 /* ---------- config ---------- */
-const cfg=load('vr_cfg',{rider:70,bike:9,ftp:193,lthr:147,cda:0.32,crr:0.004,diff:50,hrcap:0,sim:true,loop:false,autop:true,autolap:true,sound:true,mapst:'dark'});
+const cfg=load('vr_cfg',{rider:70,bike:9,ftp:193,lthr:147,cda:0.32,crr:0.004,diff:50,hrcap:0,sim:true,loop:false,autop:true,ergez:true,autolap:true,sound:true,mapst:'dark'});
 const up=load('vr_up',{auto:true,toS:true,toI:false,sid:'',ssec:'',iid:'',ikey:'',tok:null});
 const saveCfg=()=>save('vr_cfg',cfg),saveUp=()=>save('vr_up',up);
 /* canvas palette per theme; e-ink separates channels by line style (w = width, d = dash) */
@@ -57,7 +57,7 @@ const st={route:null,noRoute:false,phys:{v:0,d:0,odo:0},running:false,auto:false
   tDev:null,tMode:'',tKind:'',tPref:'trainer',hDev:null,ctl:null,startWall:0,pausedMs:0,pauseAt:0,
   rrOk:[],rrBad:[],rrPend:[],a1:null,a1T:0,art:0,a1n:0,tgt:null,lastBak:0};
 const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false};
-const wo={ev:null,segs:[],total:0,name:'',t:0,int:100,on:false,erg:true,lastW:null,lastWT:0,curI:-1,segIdx:0,cap:null,beepS:-1};
+const wo={ev:null,segs:[],total:0,name:'',t:0,int:100,on:false,erg:true,lastW:null,lastWT:0,curI:-1,segIdx:0,cap:null,beepS:-1,ez:{easy:true}};
 
 /* ---------- drawer + tabs ---------- */
 const TABS=[['dev','อุปกรณ์'],['route','เส้นทาง'],['plan','แผนซ้อม'],['set','ค่าตั้ง'],['acct','บัญชี'],['prog','VO₂max'],['hist','ประวัติ'],['diag','ตรวจระบบ']];
@@ -73,7 +73,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 
 /* ---------- settings ---------- */
 ['rider','bike','ftp','lthr','cda','crr','diff','hrcap'].forEach(k=>{const el=$(k);el.value=cfg[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){cfg[k]=v;saveCfg();lastSentT=0;if(k==='ftp')drawWo();if(k==='rider')VO2.own({kg:v})}else el.value=cfg[k]})});
-['sim','loop','autop','autolap','sound'].forEach(k=>{const el=$(k);el.checked=!!cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;saveCfg();lastSentT=0;chips()})});
+['sim','loop','autop','ergez','autolap','sound'].forEach(k=>{const el=$(k);el.checked=!!cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;saveCfg();lastSentT=0;chips()})});
 $('theme').value=cfg.theme||'dark';$('theme').addEventListener('change',()=>{cfg.theme=$('theme').value;saveCfg();applyTheme()});
 $('mapst').value=cfg.mapst;$('mapst').addEventListener('change',()=>{cfg.mapst=$('mapst').value;saveCfg();setTiles()});
 
@@ -152,7 +152,11 @@ function sim(){
   if(!st.ctl||Date.now()<testUntil)return;
   const now=Date.now();
   if(wo.on&&wo.erg&&st.tgt!=null){
-    const w=Math.round(st.tgt);
+    const e=wo.ez,was=e.easy,going=st.running&&!st.auto;
+    const w=Math.round(cfg.ergez?VR.ergEase(e,{t:now,tgt:st.tgt,cad:st.cT?st.cad:null,power:st.power,moving:going,ftp:cfg.ftp}):st.tgt);
+    if(cfg.ergez&&going&&st.cad>0&&w<st.tgt-1&&e.easy&&!was){beep(520,0.15);say('รอบขาตก · ลดแรงต้านให้ก่อน ปั่นให้ถึง 60 rpm แล้วจะค่อย ๆ เพิ่มกลับ')}
+    if(was!==e.easy||!!e.upT!==!!wo.upS){wo.upS=!!e.upT;chips()}
+    if(wo.lastW!==null&&w>wo.lastW&&now-wo.lastWT<500)return;   // a ramp needs no more than two commands a second
     if(wo.lastW!==null&&Math.abs(w-wo.lastW)<2&&now-wo.lastWT<10000)return;
     wo.lastW=w;wo.lastWT=now;lastSent=null;lastSentT=0;dg.erg=w;dg.simG=null;
     cmd([0x05,w&255,(w>>8)&255]);return}
@@ -219,14 +223,26 @@ async function setupHR(dev){
   const gatt=await dev.gatt.connect();const s=await gatt.getPrimaryService(S.HRS);const c=await s.getCharacteristic(S.HRM);
   c.addEventListener('characteristicvaluechanged',onHR);await c.startNotifications();st.hrStrap=true;
   $('devH').textContent=(dev.name||'HR');log('เชื่อมต่อ HR '+(dev.name||''));chips();pre()}
+const rcBusy={t:false,h:false},RC_TRIES=40; // about 5 minutes
 async function reconnect(kind){
-  const dev=kind==='t'?st.tDev:st.hDev;if(!dev)return;
+  const cur=()=>kind==='t'?st.tDev:st.hDev,dev=cur();if(!dev||rcBusy[kind])return;
+  rcBusy[kind]=true;try{await reconnectLoop(kind,dev,cur)}finally{rcBusy[kind]=false}
+  const d=cur();if(d&&d!==dev&&d._lost&&!d.gatt.connected)reconnect(kind)} // another device was chosen meanwhile and dropped too
+async function reconnectLoop(kind,dev,cur){
   if(kind==='t'){st.ctl=null;st.tMode='';st.tKind=''}else st.hrStrap=false;chips();
-  log((kind==='t'?'แหล่งวัตต์':'HR')+' หลุด');
-  for(let i=1;i<=5;i++){
-    chip(kind,'wait');await sleep(2000);
-    try{await (kind==='t'?setupPowerSource(dev,st.tPref):setupHR(dev));say('ต่อ'+(kind==='t'?'แหล่งวัตต์':' HR ')+'กลับมาแล้ว');return}catch(e){log('ต่อใหม่ครั้งที่ '+i+' ไม่ได้: '+e.message)}}
+  const name=kind==='t'?'แหล่งวัตต์':'HR';log(name+' หลุด');say(name+' หลุด · กำลังต่อใหม่ให้');if(st.running)beep(440,0.25);
+  for(let i=1;i<=RC_TRIES;i++){
+    chip(kind,'wait');(kind==='t'?$('devT'):$('devH')).textContent='หลุด · กำลังต่อใหม่ ครั้งที่ '+i;await sleep(Math.min(8000,1000+700*i));
+    if(cur()!==dev)return;
+    try{await (kind==='t'?setupPowerSource(dev,st.tPref):setupHR(dev));if(cur()!==dev)return;if(!dev.gatt.connected)throw new Error('หลุดอีกครั้ง');say('ต่อ'+(kind==='t'?'แหล่งวัตต์':' HR ')+'กลับมาแล้ว');return}catch(e){log('ต่อใหม่ครั้งที่ '+i+' ไม่ได้: '+e.message)}}
+  if(cur()!==dev)return;
   chip(kind,'bad');(kind==='t'?$('devT'):$('devH')).textContent='หลุด — กดเชื่อมต่อใหม่';say('การเชื่อมต่อหลุด กดเชื่อมต่อใหม่ในเมนู')}
+/* one listener per device, also when the same one is picked again */
+function onDrop(kind,dev){if(dev._drop)return;dev._drop=true;
+  dev.addEventListener('gattserverdisconnected',()=>{dev._lost=true;if((kind==='t'?st.tDev:st.hDev)===dev)reconnect(kind)})}
+/* back from another app, or START after giving up: try again */
+function retryLost(){for(const k of['t','h']){const d=k==='t'?st.tDev:st.hDev;if(d&&d._lost&&!d.gatt.connected)reconnect(k)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryLost()});
 function noBT(){if(navigator.bluetooth)return false;say('เบราว์เซอร์นี้ไม่รองรับ Bluetooth — บน iPad ให้เปิดใน Bluefy');return true}
 async function connectPowerSource(preferred){
   if(noBT())return;
@@ -234,7 +250,7 @@ async function connectPowerSource(preferred){
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,M5.SVC]});
     if(isM5(dev))await m5HasTrainer(dev);
     const old=st.tDev;st.tDev=dev;st.tPref=preferred;
-    dev.addEventListener('gattserverdisconnected',()=>{if(st.tDev===dev)reconnect('t')});
+    onDrop('t',dev);
     if(old&&old!==dev&&old.gatt&&old.gatt.connected)old.gatt.disconnect();
     await setupPowerSource(dev,preferred);stopDemo();say('เชื่อมต่อ '+(st.tKind==='power'?'Power Meter':'Smart Trainer')+' แล้ว')}
   catch(e){if(e.name!=='NotFoundError'){
@@ -247,7 +263,7 @@ $('cP').addEventListener('click',()=>connectPowerSource('power'));
 $('cH').addEventListener('click',async()=>{
   if(noBT())return;
   try{const dev=await navigator.bluetooth.requestDevice({filters:[{services:[S.HRS]}]});
-    st.hDev=dev;dev.addEventListener('gattserverdisconnected',()=>reconnect('h'));await setupHR(dev);say('เชื่อมต่อ HR แล้ว')}
+    st.hDev=dev;onDrop('h',dev);await setupHR(dev);say('เชื่อมต่อ HR แล้ว')}
   catch(e){if(e.name!=='NotFoundError'){chip('h','bad');say('เชื่อมต่อ HR ไม่ได้: '+e.message)}}});
 /* ---------- M5Stack bridge (see m5/): holds the power meter or trainer and passes it on to the watch and to this app ---------- */
 const M5={SVC:'56520001-4d35-4000-8000-566972747561',STAT:'56520003-4d35-4000-8000-566972747561'};
@@ -272,6 +288,7 @@ function chips(){
   chip('t',st.tDev&&st.tMode?'on':st.demo?'wait':'');$('c-t').textContent=st.demo&&!st.tDev?'DEMO':st.tKind==='power'?'PM':st.tKind==='trainer'?'TRN':'PWR';
   chip('h',st.hrStrap?'on':'');
   chip('s',st.ctl&&cfg.sim&&!(wo.on&&wo.erg)?'on':'');$('c-s').textContent=cfg.sim?'SIM '+cfg.diff+'%':'SIM';
+  $('c-e').textContent=cfg.ergez&&st.ctl&&wo.on&&wo.erg&&st.running?wo.ez.easy?'ERG เบา':wo.ez.upT?'ERG ↑':'ERG':'ERG';
   chip('e',wo.on&&wo.erg&&st.ctl?'on':wo.on&&wo.erg?'wait':'')}
 function pre(){
   const P=$('pre');
@@ -303,9 +320,9 @@ function start(){
   st.running=true;st.auto=false;st.zeroSince=null;
   if(!st.startWall)st.startWall=Date.now();if(st.pauseAt){st.pausedMs+=Date.now()-st.pauseAt;st.pauseAt=0}
   $('go').textContent='PAUSE';$('go').classList.add('run');$('fin').disabled=false;$('lap').disabled=false;
-  closeDrawer();lockScreen();log('เริ่ม/ปั่นต่อ');pre();
+  closeDrawer();lockScreen();retryLost();log('เริ่ม/ปั่นต่อ');pre();chips();
   if(map&&follow&&st.route){const p=VR.at(st.route,st.phys.d);map.setView([p.lat,p.lon],Math.max(map.getZoom(),16),{animate:false})}}
-function pause(t){st.running=false;st.auto=false;st.pauseAt=Date.now();$('go').textContent='RESUME';$('go').classList.remove('run');log(t||'หยุดพัก');if(t)say(t);backup();pre();
+function pause(t){st.running=false;st.auto=false;st.pauseAt=Date.now();$('go').textContent='RESUME';$('go').classList.remove('run');log(t||'หยุดพัก');if(t)say(t);backup();pre();chips();
   try{wake&&wake.release()}catch(e){}wake=null}
 $('go').addEventListener('click',()=>st.running?pause():start());
 document.addEventListener('keydown',e=>{if(e.code==='KeyL'&&st.running&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))$('lap').click()});
