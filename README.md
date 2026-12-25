@@ -13,6 +13,7 @@ Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has 
 - **Power source:** connect a smart trainer through FTMS (ERG + Sim with grade, Crr, wind) or a standalone power meter through the standard Bluetooth Cycling Power service; built-in trainer test (ERG 150 W / Sim 5%)
 - **ERG that lets the legs recover:** cadence under 50 rpm for 2.5 s, a pause or the start asks the trainer for easy watts (40 % FTP); once cadence is back at 60 rpm the target returns over 15 s. Can be switched off under Recording. Logic: `VR.ergEase`, test: `node --test test/erg.test.cjs`
 - **Reconnect:** a lost trainer, power meter or strap is retried 40 times (about 5 minutes), and again on START or when the app comes back to the front
+- **Pedal balance:** when the power meter sends it (Cycling Power Measurement, flag bit 0): 10 s and ride average under the watts, per lap in the summary, and in the FIT file per second, lap and session. `?` means the meter does not say which leg its number is. Pedal smoothness and torque effectiveness have no field in that Bluetooth profile. เมนู → ตรวจระบบ lists what the connected meter really sends. The M5 bridge does not pass balance on
 - **HR strap:** HR + RR intervals → live DFA α1 (2-min window); RR written to FIT (HRV messages)
 - **Speed model:** m·1.03·dv/dt = 0.976·P/v − m·g·(sinθ + Crr·cosθ) − ½·ρ·CdA·v²
 - **Routes:** GPX upload, Strava Routes import, on-device library, or ride with no route (no GPS in file); 1 km grade-ahead strip

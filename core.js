@@ -1,5 +1,5 @@
 /* Virtual Ride — pure functions (no DOM). Loaded by the page and by node tests.
-   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null, artifact%|null] */
+   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null, artifact%|null, balance %|null, 1 when that % is the left leg (0: the meter does not say which)] */
 var VR = (function(){
   var FIT_EPOCH = 631065600;
 
@@ -57,6 +57,12 @@ var VR = (function(){
     return b||null}
   var PZ=[0.55,0.75,0.90,1.05,1.20,1.50],HZ=[0.81,0.90,0.94,1.00];
   function zoneOf(v,lims,ref){for(var i=0;i<lims.length;i++)if(v<lims[i]*ref)return i;return lims.length}
+  /* mean pedal balance weighted by power, so coasting does not count: {p: %, left: p is the left leg} or null */
+  function balance(sm){var s=0,w=0,left=true;sm.forEach(function(x){if(x[13]!=null&&x[6]>0){s+=x[13]*x[6];w+=x[6];if(!x[14])left=false}});
+    return w?{p:s/w,left:left}:null}
+  /* FIT left_right_balance: 7 bits of whole % (per second) or 14 bits of 0.01 % (lap, session); the top bit says the value is the right leg */
+  function fitBal(p,left,big){if(p==null)return big?0xFFFF:0xFF;var k=big?100:1,t=big?0x8000:0x80;return left?t|Math.round((100-p)*k):Math.round(p*k)}
+  function readBal(v,big){if(v==null||v===(big?0xFFFF:0xFF))return null;var k=big?100:1,p=(v&(big?0x3FFF:0x7F))/k;return v&(big?0x8000:0x80)?{p:100-p,left:true}:{p:p,left:false}}
   /* HR where DFA a1 crosses 0.75 (linear fit a1 = m·hr + b on ramp-like data) */
   function a1Threshold(sm,target){target=target||0.75;var xs=[],ys=[];
     sm.forEach(function(s){if(s[7]&&s[10]!=null&&s[10]>0.25&&s[10]<1.5){xs.push(s[7]);ys.push(s[10])}});
@@ -119,12 +125,14 @@ var VR = (function(){
     def(1,21,[[253,4,U32],[0,1,E],[1,1,E]]);
     dat(1,[ft(first),0,0]);
     var RF=[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]];
+    var hasBal=sm.some(function(x){return x[13]!=null});
+    if(hasBal)RF.push([30,1,U8]);
     if(hasA1)defDev(2,20,RF,[[0,4,0],[1,4,0]]);else def(2,20,RF);
     var SC=2147483648/180,hrvDef=false;
     for(var i=0;i<n;i++){var s=sm[i];
       if(i&&s[0]-sm[i-1][0]>1){dat(1,[ft(sm[i-1][0]),0,4]);dat(1,[ft(s[0]),0,0])}
       var gps=s[1]!=null&&s[2]!=null;
-      dat(2,[ft(s[0]),gps?s[1]*SC:0x7FFFFFFF,gps?s[2]*SC:0x7FFFFFFF,s[3]!=null?c16((s[3]+500)*5):0xFFFF,(s[4]-odo0)*100,Math.min(65534,s[5]*1000),c16(s[6]||0),s[7]?Math.min(254,s[7]):255,s[8]!=null?Math.min(254,s[8]):255]);
+      dat(2,[ft(s[0]),gps?s[1]*SC:0x7FFFFFFF,gps?s[2]*SC:0x7FFFFFFF,s[3]!=null?c16((s[3]+500)*5):0xFFFF,(s[4]-odo0)*100,Math.min(65534,s[5]*1000),c16(s[6]||0),s[7]?Math.min(254,s[7]):255,s[8]!=null?Math.min(254,s[8]):255].concat(hasBal?[fitBal(s[13],s[14])]:[]));
       if(hasA1){wf(s[10]);wf(s[10]!=null&&s[12]!=null?s[12]:null)}
       var rr=s[9];
       if(rr&&rr.length){
@@ -135,13 +143,14 @@ var VR = (function(){
     var L=(opt.laps&&opt.laps.length?opt.laps.slice():[0]).filter(function(x){return x>=0&&x<n}).sort(function(a,b){return a-b});
     if(L[0]!==0)L.unshift(0);
     L=L.filter(function(x,ix){return ix===0||x!==L[ix-1]});
-    def(3,19,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[0,1,E],[1,1,E],[24,1,E],[19,2,U16],[20,2,U16],[33,2,U16],[15,1,U8],[16,1,U8],[17,1,U8],[13,2,U16],[14,2,U16]]);
+    def(3,19,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[0,1,E],[1,1,E],[24,1,E],[19,2,U16],[20,2,U16],[33,2,U16],[15,1,U8],[16,1,U8],[17,1,U8],[13,2,U16],[14,2,U16]].concat(hasBal?[[34,2,U16]]:[]));
+    function big(x){var b=balance(x);return hasBal?[b?fitBal(b.p,b.left,true):0xFFFF]:[]}
     L.forEach(function(a,ix){var b=ix+1<L.length?L[ix+1]:n,seg=sm.slice(a,b),ls=stats(seg,ftp),t0=seg[0][0],t1=seg[seg.length-1][0];
       dat(3,[ix,ft(t1),ft(t0),(t1-t0+1)*1000,seg.length*1000,(seg[seg.length-1][4]-seg[0][4])*100,9,1,(opt.lapTrig&&opt.lapTrig[ix]!=null)?opt.lapTrig[ix]:(ix===L.length-1?7:0),
-        c16(ls.ap),c16(ls.maxP),c16(ls.np),ls.ahr?Math.min(254,ls.ahr):255,ls.maxhr?Math.min(254,ls.maxhr):255,ls.acad?Math.min(254,ls.acad):255,c16(ls.spd/3.6*1000),c16(ls.maxV*1000)])});
-    def(4,18,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[5,1,E],[6,1,E],[0,1,E],[1,1,E],[25,2,U16],[26,2,U16],[20,2,U16],[21,2,U16],[16,1,U8],[17,1,U8],[18,1,U8],[22,2,U16],[14,2,U16],[15,2,U16],[34,2,U16],[35,2,U16],[36,2,U16],[45,2,U16]]);
+        c16(ls.ap),c16(ls.maxP),c16(ls.np),ls.ahr?Math.min(254,ls.ahr):255,ls.maxhr?Math.min(254,ls.maxhr):255,ls.acad?Math.min(254,ls.acad):255,c16(ls.spd/3.6*1000),c16(ls.maxV*1000)].concat(big(seg)))});
+    def(4,18,[[254,2,U16],[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[5,1,E],[6,1,E],[0,1,E],[1,1,E],[25,2,U16],[26,2,U16],[20,2,U16],[21,2,U16],[16,1,U8],[17,1,U8],[18,1,U8],[22,2,U16],[14,2,U16],[15,2,U16],[34,2,U16],[35,2,U16],[36,2,U16],[45,2,U16]].concat(hasBal?[[37,2,U16]]:[]));
     dat(4,[0,ft(last),ft(first),elapsed,timer,dist*100,2,58,8,1,0,L.length,c16(S.ap),c16(S.maxP),S.ahr?S.ahr:255,S.maxhr?S.maxhr:255,S.acad?S.acad:255,c16(S.asc),c16(S.spd/3.6*1000),c16(S.maxV*1000),
-      c16(S.np),ftp?c16(S.tss*10):0xFFFF,ftp?c16(S.if*1000):0xFFFF,ftp?c16(ftp):0xFFFF]);
+      c16(S.np),ftp?c16(S.tss*10):0xFFFF,ftp?c16(S.if*1000):0xFFFF,ftp?c16(ftp):0xFFFF].concat(big(sm)));
     def(5,34,[[253,4,U32],[0,4,U32],[1,2,U16],[2,1,E],[3,1,E],[4,1,E],[5,4,U32]]);
     dat(5,[ft(last),timer,1,0,26,1,ft(last)+tz]);
     var out=new Uint8Array(14+B.length+2),dv=new DataView(out.buffer);
@@ -182,9 +191,13 @@ var VR = (function(){
     if(f&512&&o<dv.byteLength){r.hr=dv.getUint8(o);o+=1}
     return r}
   function parseCPM(dv){var f=dv.getUint16(0,true),r={power:dv.getInt16(2,true)},o=4;
-    if(f&1)o+=1;if(f&4)o+=2;if(f&16)o+=6;
+    if(f&1){var b=dv.getUint8(o++);if(b<=200){r.bal=b/2;r.balL=!!(f&2)}}   // 0xFF and the like: no value
+    if(f&4)o+=2;if(f&16)o+=6;
     if(f&32&&o+4<=dv.byteLength){r.crank=dv.getUint16(o,true);r.crankT=dv.getUint16(o+2,true)}
     return r}
+  /* names of what a Cycling Power Measurement packet carries besides power (flag bits 0-11; bits 1 and 3 only qualify the one before) */
+  var CPM_F={0:'L/R balance',2:'torque',4:'wheel',5:'cadence',6:'max/min force',7:'max/min torque',8:'max/min angle',9:'top dead spot',10:'bottom dead spot',11:'energy'};
+  function cpmFields(f){return Object.keys(CPM_F).filter(function(b){return f>>b&1}).map(function(b){return CPM_F[b]})}
   function parseHR(dv){var f=dv.getUint8(0),o,hr,rr=[];
     if(f&1){hr=dv.getUint16(1,true);o=3}else{hr=dv.getUint8(1);o=2}
     if(f&8)o+=2;
@@ -228,6 +241,6 @@ var VR = (function(){
   function hrCapFrom(text){if(!text)return null;var m=String(text).match(/cap\s*(\d{2,3})/i)||String(text).match(/HR\s*[≤<]=?\s*(\d{2,3})/i);var v=m?+m[1]:null;return v&&v>80&&v<220?v:null}
 
   return {hav:hav,buildRoute:buildRoute,at:at,grade:grade,gradeAhead:gradeAhead,step:step,np:np,best:best,stats:stats,a1Threshold:a1Threshold,
-    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
+    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,cpmFields:cpmFields,balance:balance,readBal:readBal,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
 })();
 if(typeof module!=='undefined')module.exports=VR;

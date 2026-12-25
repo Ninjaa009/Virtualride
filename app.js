@@ -53,10 +53,10 @@ function applyTheme(){C=PAL[cfg.theme]||PAL.dark;document.documentElement.datase
 
 /* ---------- state ---------- */
 const st={route:null,noRoute:false,phys:{v:0,d:0,odo:0},running:false,auto:false,zeroSince:null,samples:[],laps:[0],lapTrig:[],
-  power:0,pT:0,cad:null,cT:0,hr:null,hT:0,hrStrap:false,pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,
+  power:0,pT:0,cad:null,cT:0,bal:null,balL:false,bT:0,hr:null,hT:0,hrStrap:false,pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,
   tDev:null,tMode:'',tKind:'',tPref:'trainer',hDev:null,ctl:null,startWall:0,pausedMs:0,pauseAt:0,
   rrOk:[],rrBad:[],rrPend:[],a1:null,a1T:0,art:0,a1n:0,tgt:null,lastBak:0};
-const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false};
+const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false,cpm:null,pm:null};
 const wo={ev:null,segs:[],total:0,name:'',t:0,int:100,on:false,erg:true,lastW:null,lastWT:0,curI:-1,segIdx:0,cap:null,beepS:-1,ez:{easy:true}};
 
 /* ---------- drawer + tabs ---------- */
@@ -172,7 +172,10 @@ function onIBD(e){const r=VR.parseIBD(e.target.value),t=Date.now();pk(dg.tPk);
   if(r.power!=null){st.power=Math.max(0,r.power);st.pT=t}
   if(r.cad!=null){st.cad=r.cad;st.cT=t}
   if(r.hr&&!st.hrStrap){st.hr=r.hr;st.hT=t}}
+const hex=v=>[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)].map(x=>x.toString(16).padStart(2,'0')).join(' ');
 function onCPM(e){const r=VR.parseCPM(e.target.value),t=Date.now();pk(dg.tPk);
+  const f=e.target.value.getUint16(0,true);if(!dg.cpm||dg.cpm.f!==f){log('แพ็กเก็ต power meter: '+(VR.cpmFields(f).join(', ')||'วัตต์อย่างเดียว')+' · '+hex(e.target.value))}dg.cpm={f,v:e.target.value};
+  if(r.bal!=null){st.bal=r.bal;st.balL=r.balL;st.bT=t}
   st.power=Math.max(0,r.power);st.pT=t;
   if(r.crank!=null){const p=st.crankPrev;
     if(p){const dr=(r.crank-p.c+65536)%65536,dt=((r.crankT-p.t+65536)%65536)/1024;
@@ -197,7 +200,7 @@ function updA1(now){
   st.a1=a!=null&&isFinite(a)?a:null;st.a1n=win.length}
 async function setupPowerSource(dev,preferred){
   chip('t','wait');$('devT').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
-  st.ctl=null;st.crankPrev=null;
+  st.ctl=null;st.crankPrev=null;st.bal=null;dg.cpm=dg.pm=null;
   const gatt=await dev.gatt.connect();let mode='',kind='';
   async function useFTMS(){const s=await gatt.getPrimaryService(S.FTMS),c=await s.getCharacteristic(S.IBD);
     c.addEventListener('characteristicvaluechanged',onIBD);await c.startNotifications();mode='FTMS';kind='trainer';
@@ -217,7 +220,13 @@ async function setupPowerSource(dev,preferred){
   st.tKind=kind;
   st.tMode=mode+(st.ctl?' + control':' (อ่านอย่างเดียว)');
   const type=kind==='power'?'Power Meter':'Smart Trainer';
-  $('devT').textContent=(dev.name||type)+' · '+type+' · '+st.tMode;log('เชื่อมต่อ '+type+' '+(dev.name||'')+' · '+st.tMode);chips();pre()}
+  $('devT').textContent=(dev.name||type)+' · '+type+' · '+st.tMode;log('เชื่อมต่อ '+type+' '+(dev.name||'')+' · '+st.tMode);chips();pre();
+  if(kind==='power')probeMeter(gatt)}
+/* what a power meter offers, for ตรวจระบบ and the log: some send pedal metrics only through a service of their own */
+async function probeMeter(gatt){
+  const short=u=>u.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/,'$1'),p=dg.pm={svc:[]};
+  try{for(const s of await gatt.getPrimaryServices()){let c=[];try{c=(await s.getCharacteristics()).map(x=>short(x.uuid))}catch(e){}p.svc.push(short(s.uuid)+(c.length?' ('+c.join(' ')+')':''))}}catch(e){log('อ่านรายการ service ไม่ได้: '+e.message)}
+  log('Power meter มี service: '+(p.svc.join(' · ')||'—'))}
 async function setupHR(dev){
   chip('h','wait');$('devH').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
   const gatt=await dev.gatt.connect();const s=await gatt.getPrimaryService(S.HRS);const c=await s.getCharacteristic(S.HRM);
@@ -348,6 +357,7 @@ function tick(){
   const wall=Date.now();dt=catchUp(dt,wall);if(dt>1)dt=1;
   if(st.demo&&!st.tDev){st.power=+$('dw').value;st.pT=wall;st.cad=st.power>0?88:0;st.cT=wall}
   if(wall-st.pT>3000)st.power=0;
+  if(wall-st.bT>3000)st.bal=null;
   if(wall-st.cT>3000)st.cad=st.tDev||st.demo?0:null;
   if(wall-st.hT>5000)st.hr=null;
   updA1(wall);
@@ -387,7 +397,7 @@ function record(wall){
   const sec=Math.floor(wall/1000);if(sec<=st.lastSec)return;st.lastSec=sec;
   const p=st.route?VR.at(st.route,st.phys.d):null,rr=st.rrPend;st.rrPend=[];
   st.samples.push([sec,p?+p.lat.toFixed(7):null,p?+p.lon.toFixed(7):null,p?+p.ele.toFixed(1):null,+st.phys.odo.toFixed(2),+st.phys.v.toFixed(3),Math.round(st.power),st.hr?Math.round(st.hr):null,st.cad!=null?Math.round(st.cad):null,
-    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(3):null,st.tgt!=null?Math.round(st.tgt):null,st.a1!=null?+st.art.toFixed(1):null]);
+    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(3):null,st.tgt!=null?Math.round(st.tgt):null,st.a1!=null?+st.art.toFixed(1):null].concat(st.bal!=null&&st.power>0?[st.bal,st.balL?1:0]:[]));
   if(st.samples.length%15===0)backup()}
 let hrAlT=0;
 function hrCap(){return wo.on&&wo.cap?wo.cap:cfg.hrcap||0}
@@ -461,6 +471,8 @@ function drawVt(el,V,cp){
   s+=`<text x="${L}" y="9" fill="${P.ink}" font-size="11.5" font-weight="600">α1 เทียบ Power (เฉลี่ย 2 นาที)</text>`;
   svg.innerHTML=s;
 }
+/* left / right share; '?' when the meter does not say which leg its number is */
+const balTxt=b=>b?(+b.p.toFixed(1))+' / '+(+(100-b.p).toFixed(1))+(b.left?'':' ?'):'—';
 $('fin').addEventListener('click',()=>{
   if(st.running)pause();if(!st.samples.length){say('ยังไม่มีข้อมูล');return}
   const sm=st.samples,s=VR.stats(sm,cfg.ftp,cfg.lthr);lastStats=s;
@@ -468,6 +480,7 @@ $('fin').addEventListener('click',()=>{
   const a1=s.a1&&s.a1.hr&&s.a1.inRange?Math.round(s.a1.hr)+' bpm':'—';
   const K=[['TIME',hms(s.t)],['ELAPSED',hms(s.elapsed)],['DIST',s.km.toFixed(2)+' km'],['AVG',Math.round(s.ap)+' W'],['NP',Math.round(s.np)+' W'],['IF',s.if.toFixed(2)],['TSS',Math.round(s.tss)],
     ['AVG HR',s.ahr?Math.round(s.ahr)+'':'—'],['MAX HR',s.maxhr||'—'],['HR @ α1 0.75',a1],['BEST 5 s',rw(s.best.s5)],['BEST 1 m',rw(s.best.m1)],['BEST 5 m',rw(s.best.m5)],['BEST 20 m',rw(s.best.m20)]];
+  const lr=VR.balance(sm);if(lr)K.push(['L / R %',balTxt({p:Math.round(lr.p),left:lr.left})]);
   K.unshift(['พลังงานโดยประมาณ',rideKcal(sm.reduce((sum,row)=>sum+row[6],0))+' kcal']);
   const estimate=vtFit(sm.map(row=>({t:row[0],pw:row[6],hr:row[7],a1:row[12]<=5?row[10]:null})));
   $('power-fit').hidden=!estimate.fw;
@@ -479,8 +492,8 @@ $('fin').addEventListener('click',()=>{
   $('a1note').textContent=!s.a1?'ต้องมีข้อมูล α1 อย่างน้อย 60 วินาที (สายคาดอก + ไม่หยุดพัก)':s.a1.why==='range'?'ช่วง HR แคบเกินไป (ต้องต่างกัน ≥ 15 bpm) จึงหาจุด 0.75 ไม่ได้':s.a1.why==='slope'?'α1 ไม่ได้ลดลงเมื่อ HR สูงขึ้น · ข้อมูลยังสรุปไม่ได้':
     'เส้นตรงจาก '+s.a1.n+' จุด · R² '+s.a1.r2.toFixed(2)+(s.a1.inRange?' · α1 0.75 ≈ '+Math.round(s.a1.hr)+' bpm':' · จุด 0.75 อยู่นอกช่วง HR ที่ปั่น');
   const L=st.laps.length?st.laps:[0];
-  $('laps').innerHTML='<tr><th>#</th><th>TIME</th><th>KM</th><th>AVG W</th><th>NP</th><th>HR</th></tr>'+L.map((a,i)=>{const b=i+1<L.length?L[i+1]:sm.length,seg=sm.slice(a,b);if(!seg.length)return'';const ls=VR.stats(seg,cfg.ftp);
-    return '<tr><td>'+(i+1)+'</td><td>'+ms(ls.t)+'</td><td>'+ls.km.toFixed(2)+'</td><td>'+Math.round(ls.ap)+'</td><td>'+Math.round(ls.np)+'</td><td>'+(ls.ahr?Math.round(ls.ahr):'—')+'</td></tr>'}).join('');
+  $('laps').innerHTML='<tr><th>#</th><th>TIME</th><th>KM</th><th>AVG W</th><th>NP</th><th>HR</th>'+(lr?'<th>L / R</th>':'')+'</tr>'+L.map((a,i)=>{const b=i+1<L.length?L[i+1]:sm.length,seg=sm.slice(a,b);if(!seg.length)return'';const ls=VR.stats(seg,cfg.ftp);
+    return '<tr><td>'+(i+1)+'</td><td>'+ms(ls.t)+'</td><td>'+ls.km.toFixed(2)+'</td><td>'+Math.round(ls.ap)+'</td><td>'+Math.round(ls.np)+'</td><td>'+(ls.ahr?Math.round(ls.ahr):'—')+'</td>'+(lr?'<td>'+balTxt(VR.balance(seg))+'</td>':'')+'</tr>'}).join('');
   try{vo2Ride()}catch(e){log('VO2max: '+e.message)}
   $('modal').classList.add('show');requestAnimationFrame(()=>drawScatter(sm,s.a1));
   saveRide().then(()=>{if(up.auto&&(up.toS||up.toI))uploadAll()})});
@@ -524,7 +537,7 @@ const recFile=r=>new File([r.fit],r.fname,{type:'application/octet-stream'});
 // Decode the little-endian FIT layout written by Virtual Ride, including developer fields.
 function readRideReport(buffer){
   const d=new DataView(buffer),defs=[],points=[],laps=[];
-  let p=d.getUint8(0),end=p+d.getUint32(4,true),ftp=0;
+  let p=d.getUint8(0),end=p+d.getUint32(4,true),ftp=0,bal=null;
   if(end>d.byteLength)throw Error('FIT incomplete');
   while(p<end){
     const h=d.getUint8(p++),id=h&15;
@@ -539,23 +552,25 @@ function readRideReport(buffer){
       else if(size===1)v[key]=d.getUint8(p);else if(size===2)v[key]=d.getUint16(p,true);else if(size===4)v[key]=d.getUint32(p,true);
       p+=size;
     }
-    if(kind===20)points.push({t:v[253],pw:v[7],hr:v[3]===255?null:v[3],a1:extra[1]<=5?extra[0]:null});
+    if(kind===20)points.push({t:v[253],pw:v[7],hr:v[3]===255?null:v[3],a1:extra[1]<=5?extra[0]:null,bal:VR.readBal(v[30])});
     if(kind===19)laps.push(v);
     if(kind===18&&v[45]<65535)ftp=v[45];
+    if(kind===18)bal=VR.readBal(v[37],true);
   }
-  return {points,laps,ftp};
+  return {points,laps,ftp,bal};
 }
 function openRideReport(r){
   const box=document.createElement('dialog');box.className='ride-report';
   const escText=esc;
   let body='';
   try{
-    const {points,laps,ftp}=readRideReport(r.fit),v=vtFit(points);
+    const {points,laps,ftp,bal:ses}=readRideReport(r.fit),v=vtFit(points);
     const paired=points.filter(p=>p.hr>0),half=Math.floor(paired.length/2);
     const efficiency=a=>a.reduce((s,p)=>s+p.pw,0)/a.reduce((s,p)=>s+p.hr,0);
     const drift=half>=600?100*(1-efficiency(paired.slice(half))/efficiency(paired.slice(0,half))):NaN;
-    const vals=[['เวลาปั่น',hms(r.t)],['ระยะทาง',r.km.toFixed(2)+' km'],['ความเร็วเฉลี่ย',(r.km*3600/r.t).toFixed(1)+' km/h'],['Power เฉลี่ย',rw(r.ap)],['พลังงานโดยประมาณ',rideKcal(points.reduce((s,p)=>s+p.pw,0))+' kcal'],['Pw:HR decoupling',Number.isFinite(drift)?drift.toFixed(1)+'%':'—'],['NP / TSS',rw(r.np)+' / '+Math.round(r.tss)],['α1 ที่ใช้ได้',v.n+' จุด']];
-    body='<div class="kpi">'+vals.map(([k,x])=>'<div><small>'+k+'</small><b>'+x+'</b></div>').join('')+'</div><h3>แต่ละ Lap</h3><table class="ltab"><tr><th>Lap</th><th>เวลา</th><th>วัตต์เฉลี่ย</th><th>HR</th><th>HR สูงสุด</th></tr>'+laps.map((l,i)=>'<tr><td>'+(i+1)+'</td><td>'+ms(l[8]/1000)+'</td><td>'+l[19]+'</td><td>'+(l[15]===255?'—':l[15])+'</td><td>'+(l[16]===255?'—':l[16])+'</td></tr>').join('')+'</table>';
+    const vals=[['เวลาปั่น',hms(r.t)],['ระยะทาง',r.km.toFixed(2)+' km'],['ความเร็วเฉลี่ย',(r.km*3600/r.t).toFixed(1)+' km/h'],['Power เฉลี่ย',rw(r.ap)],['พลังงานโดยประมาณ',rideKcal(points.reduce((s,p)=>s+p.pw,0))+' kcal'],['Pw:HR decoupling',Number.isFinite(drift)?drift.toFixed(1)+'%':'—'],['NP / TSS',rw(r.np)+' / '+Math.round(r.tss)],['α1 ที่ใช้ได้',v.n+' จุด']],lapBal=laps.some(l=>VR.readBal(l[34],true));
+    if(ses)vals.push(['L / R',balTxt(ses)]);
+    body='<div class="kpi">'+vals.map(([k,x])=>'<div><small>'+k+'</small><b>'+x+'</b></div>').join('')+'</div><h3>แต่ละ Lap</h3><table class="ltab"><tr><th>Lap</th><th>เวลา</th><th>วัตต์เฉลี่ย</th><th>HR</th><th>HR สูงสุด</th>'+(lapBal?'<th>L / R</th>':'')+'</tr>'+laps.map((l,i)=>'<tr><td>'+(i+1)+'</td><td>'+ms(l[8]/1000)+'</td><td>'+l[19]+'</td><td>'+(l[15]===255?'—':l[15])+'</td><td>'+(l[16]===255?'—':l[16])+'</td>'+(lapBal?'<td>'+balTxt(VR.readBal(l[34],true))+'</td>':'')+'</tr>').join('')+'</table>';
     if(ftp){const zones=Array(7).fill(0);for(const p of points){let i=VR.PZ.findIndex(limit=>p.pw<limit*ftp);zones[i<0?6:i]++}
       body+='<h3>เวลาในโซนกำลัง · FTP '+ftp+' W</h3><div class="zone-strip">'+zones.map((n,i)=>'<i style="flex:'+n+';background:'+C.pz[i]+'"></i>').join('')+'</div><p>'+zones.map((n,i)=>n?'Z'+(i+1)+' '+ms(n)+' · '+Math.round(n/points.length*100)+'%':'').filter(Boolean).join('　')+'</p>'}
     const threshold=(w,spans)=>v.ok&&spans&&w>=v.minW&&w<=v.maxW?rw(w):'—';
@@ -841,6 +856,11 @@ function render(){
   $('m-hr').textContent=st.hr?Math.round(st.hr):'--';
   const cap=hrCap();$('m-hrs').textContent=st.hr?Math.round(st.hr/cfg.lthr*100)+'% LTHR'+(cap?' · cap '+cap:''):(cap?'cap '+cap:'bpm');
   $('m-cad').textContent=st.cad!=null?Math.round(st.cad):'--';
+  /* pedal balance over the last 10 s; the row shows only when the meter sends it */
+  const lr=$('lr');lr.hidden=st.bal==null&&!(n&&sm[n-1][13]!=null);
+  if(!lr.hidden){const b=VR.balance(sm.slice(-10))||(st.bal!=null?{p:st.bal,left:st.balL}:null);
+    if(b){$('lr-l').textContent=(b.left?'L ':'')+Math.round(b.p);$('lr-r').textContent=(100-Math.round(b.p))+(b.left?' R':'');$('lr-m').style.left=b.p+'%'}
+    const ra=heavy&&n%5===0||!$('lr-a').textContent?VR.balance(sm):0;if(ra!==0)$('lr-a').textContent=ra?'AVG '+balTxt(ra):'AVG —'}
   $('m-a1').textContent=st.a1!=null?st.a1.toFixed(2):'--';
   $('m-a1q').textContent=st.hrStrap?(st.a1!=null?'artifact '+st.art.toFixed(1)+'%'+(st.art>5?' · ไม่น่าเชื่อถือ':''):'RR '+(st.a1n||0)+'/60'):'ต้องใช้สายคาดอก';
   /* rec chip */
@@ -872,6 +892,8 @@ function renderDiag(){
     ['Web Bluetooth',navigator.bluetooth?c(true,'พร้อม'):c(false,'ไม่รองรับ — ใช้ Bluefy')],
     ['Power source',st.tDev?c(!!st.tMode,(st.tDev.name||'?')+' · '+(st.tKind==='power'?'Power Meter':'Smart Trainer')+' · '+(st.tMode||'กำลังต่อ')):st.demo?c(null,'DEMO'):c(false,'ยังไม่ได้เชื่อมต่อ')],
     ['Power data',st.tDev?c(tr>=1,tr.toFixed(1)+' pkt/s · power '+Math.round(st.power)+' W · '+age(st.pT)):'—'],
+    ['Power meter ส่ง',dg.cpm?esc(['วัตต์'].concat(VR.cpmFields(dg.cpm.f)).join(' · '))+(dg.cpm.f&1?'':' · '+c(null,'ไม่มี L/R balance'))+'<br><small>'+hex(dg.cpm.v)+'</small>':'—'],
+    ['Service ในมิเตอร์',dg.pm?esc(dg.pm.svc.join(' · ')||'—'):'—'],
     ['Control point',st.ctl?c(true,'มี'):st.tDev?c(false,'ไม่มี (ERG/Sim ใช้ไม่ได้)'):'—'],
     ['Last command',dg.cmd?(OPN[dg.cmd.op]||dg.cmd.op)+' · '+age(dg.cmd.t)+' ago':'—'],
     ['Trainer reply',dg.cp?c(dg.cp.ok,(OPN[dg.cp.op]||dg.cp.op)+': '+dg.cp.text+' · '+age(dg.cp.t)+' ago'):'—'],

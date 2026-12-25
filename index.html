@@ -151,6 +151,12 @@ button.dng{color:var(--bad)}
 .gauge .sc{position:absolute;top:21px;font:10px var(--mono);color:var(--dim);transform:translateX(-50%)}
 .gline{display:flex;gap:14px;flex-wrap:wrap;font:13px var(--mono);color:var(--mu)}
 .gline b{color:var(--ink);font-weight:500}
+.lr{display:flex;align-items:center;gap:10px;font:13px var(--mono);color:var(--mu)}.lr[hidden]{display:none}
+.lr b{color:var(--ink);font-weight:500;white-space:nowrap;min-width:4ch}#lr-r{text-align:right}#lr-a{white-space:nowrap}
+.lrt{position:relative;flex:1;height:8px;background:var(--gr);border-radius:1px}
+.lrt i{position:absolute;left:50%;top:-3px;width:1px;height:14px;background:var(--dim)}
+.lrt u{position:absolute;top:-3px;width:4px;height:14px;background:var(--pwr);transform:translateX(-2px);transition:left .4s linear}
+:root[data-theme=eink] .lrt{background:#fff;border:1px solid #000}:root[data-theme=eink] .lrt u{background:#000}
 </style>
 <section class="panel hero">
   <div class="pwbig">
@@ -159,6 +165,7 @@ button.dng{color:var(--bad)}
   </div>
   <div class="gauge" id="gauge"><div class="tr"></div><div class="fill" id="g-fill"></div><div class="band" id="g-band"></div><div class="mk" id="g-mk"></div><div id="g-sc"></div></div>
   <div class="gline"><span>TGT <b id="m-tgt">—</b></span><span>Δ <b id="m-dev">—</b></span><span>NP <b id="m-np">—</b></span><span>AVG <b id="m-avg">—</b></span></div>
+  <div class="lr" id="lr" hidden><b id="lr-l"></b><div class="lrt"><i></i><u id="lr-m"></u></div><b id="lr-r"></b><span id="lr-a"></span></div>
 
 </section>
 
@@ -461,10 +468,10 @@ button.dng{color:var(--bad)}
 <div class="lock" id="lock"><div class="unl" id="unl"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#1d262d" stroke-width="3"/><circle class="p" cx="18" cy="18" r="15.9" fill="none" stroke-width="3" pathLength="100" transform="rotate(-90 18 18)"/></svg>กดค้างเพื่อปลดล็อก</div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="core.js?v=2"></script>
+<script src="core.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d9"></script>
 <script src="vo2.js?v=2"></script>
-<script src="app.js?v=vo11"></script>
+<script src="app.js?v=vo12"></script>
 </body>
 </html>
