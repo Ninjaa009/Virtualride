@@ -100,6 +100,8 @@ button.dng{color:var(--bad)}
 .clock{font:500 15px var(--mono);min-width:72px;text-align:right}
 #open3d{color:var(--pwr);font-weight:600}:root[data-theme=eink] #open3d{display:none}
 @media(max-width:720px){.chips .chip:not(.rec){display:none}.route{display:none}.clock{flex:1}}
+#tvBtn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+@media(max-width:560px){.brand{font-size:0;gap:0}.hdr{gap:6px}.hdr #tvBtn,.hdr #open3d{padding:0 10px}.clock{min-width:0}}
 </style>
 <div class="app" id="app">
 <header class="hdr">
@@ -110,6 +112,7 @@ button.dng{color:var(--bad)}
     <span class="chip rec" id="c-rec">REC</span>
   </div>
   <div class="clock" id="clock">0:00:00</div>
+  <button id="tvBtn" aria-pressed="false" aria-label="หน้าจอแบบช่องตัวเลข">TILES</button>
   <button id="open3d" aria-label="เปิดมุมมอง 3D">3D</button>
   <button class="ib" id="lockBtn" aria-label="ล็อกหน้าจอ"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   <button class="ib" id="menuBtn" aria-label="ตั้งค่าและอุปกรณ์"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -240,6 +243,45 @@ button.dng{color:var(--bad)}
   <div class="panel chart"><canvas id="cv-live"></canvas></div>
   <div class="panel mapp"><div class="nomap" id="nomap">ไม่มีเส้นทาง · ปั่นได้โดยไม่มีแผนที่<br>ไฟล์จะไม่มีพิกัด GPS</div><canvas id="cv-map"></canvas><div id="map" class="off"></div><button class="follow" id="follow">FOLLOW</button>
     <div class="ahead" id="ahead"><div class="row1"><span>NEXT 1 KM</span><span id="ah-txt"></span></div><div class="cells" id="ah-cells"></div></div></div>
+</section>
+<style>
+/* tiles view: takes the place of the instrument panel; the plan row stays when a plan is loaded */
+#tv{display:none}
+body.tv{overflow:hidden}body.tv .app{height:100dvh;min-height:0}
+body.tv .main{display:flex;flex-direction:column;overflow:hidden}body.tv .hero,body.tv .tiles,body.tv .low,body.tv .seg:not(.wo),body.tved .seg{display:none}body.tv .seg{flex:none}
+body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.tb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.tb [hidden]{display:none}
+.tb .tt{display:flex;margin-right:auto}.tb .tt button{border-color:transparent;background:none;color:var(--mu);font-family:var(--sans);font-size:14px;border-radius:0;border-bottom:2px solid transparent}
+.tb .tt button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.tb .st{display:flex;align-items:center;border:1px solid var(--ln);border-radius:var(--r);background:var(--p2)}.tb .st button{border:0;background:none;width:52px;font-size:22px;padding:0}
+.tb .st span{font:13px var(--mono);min-width:58px;text-align:center;color:var(--mu)}
+#tvH{flex-basis:100%;color:var(--mu);font-size:13px;margin:0}
+.tg{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}.tgi{position:relative}
+.tl{position:absolute;left:0;top:0;background:var(--p);border:1px solid var(--ln);border-radius:var(--r);padding:8px 12px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;transition:transform .2s ease-out;--c:var(--ink)}
+.tl.pw,.tl.lo{--c:var(--pwr)}.tl.on{--c:var(--ok)}.tl.hi{--c:var(--bad)}.tl.hr{--c:var(--hr)}.tl.cad{--c:var(--cad)}.tl.a1{--c:var(--a1)}.tl.tgt{--c:var(--tgt)}.tl.no{--c:var(--dim)}
+.tl .tk{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);color:var(--mu);white-space:nowrap}.tl .tk b{font-weight:500;overflow:hidden;text-overflow:ellipsis}.tl .tk i{font-style:normal;color:var(--dim)}
+.tl .tv{font-family:var(--mono);font-weight:500;line-height:1;letter-spacing:-.03em;color:var(--c);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tl .ts{color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.4em}.tl.sm .ts{display:none}.tl.sm{padding:5px 10px}
+.tl .tz{position:absolute;left:0;right:0;bottom:0;height:5px;display:flex;gap:2px}.tz i{flex:1;background:var(--gr)}
+.tz.lr i{position:absolute;inset:0}.tz.lr::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--mu)}.tz.lr u{position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;background:var(--ink);transition:left .4s linear}
+.tl.alarm{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,var(--p))}
+.tx{display:none;position:absolute;right:4px;top:4px;width:44px;min-height:44px;padding:0;font-size:22px;color:var(--bad)}
+.ed .tg{touch-action:none}.ed .tl{border-style:dashed;border-color:var(--mu);cursor:grab}.ed .tx{display:block}.ed .tl .tk{padding-right:44px}
+.tl.drag{z-index:2;transition:none;border-style:solid;border-color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:grabbing}
+:root[data-theme=eink] .tl{border-width:2px}:root[data-theme=eink] .tl.no{--c:#777}:root[data-theme=eink] .tl.lo .tk b::after{content:" ▼"}:root[data-theme=eink] .tl.hi .tk b::after{content:" ▲"}:root[data-theme=eink] .tl.alarm{background:#000}:root[data-theme=eink] .tl.alarm *{color:#fff}:root[data-theme=eink] .tz{height:7px}:root[data-theme=eink] .tz i{outline:1px solid #000;background:#fff}:root[data-theme=eink] .tz i.c{background:#000!important}
+.tpick{width:min(760px,96vw);max-height:88dvh;overflow:auto;background:var(--p);color:var(--ink);border:1px solid var(--ln);border-radius:8px;padding:0 14px 16px}.tpick::backdrop{background:rgba(3,5,7,.6)}
+.tpick header{position:sticky;top:0;background:var(--p);display:flex;align-items:center;justify-content:space-between;padding:10px 0;z-index:1}.tpick h3{margin:16px 0 6px;font-size:13px;font-weight:500;color:var(--mu)}
+.tpl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
+.tpl button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;text-align:left;padding:8px 12px;letter-spacing:0}.tpl button b{font-weight:500}.tpl button span{grid-row:2;font:13px var(--sans);color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpl button em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:var(--mu)}.tpl button[aria-pressed=true]{border-color:var(--ok)}.tpl button[aria-pressed=true] b::before{content:"✓ ";color:var(--ok)}
+@media(max-width:560px){#tvE{order:1}.tb .st{order:2}#tvA,#tvD,#tvH{order:3}}
+</style>
+<section id="tv" aria-label="ช่องตัวเลข">
+  <div class="tb"><div class="tt" id="tvT" role="tablist"></div>
+    <button id="tvD" hidden>ค่าเริ่มต้น</button><button id="tvA" hidden>เลือกช่อง</button>
+    <div class="st"><button id="tvL" aria-label="ลดช่อง ตัวเลขใหญ่ขึ้น">−</button><span id="tvN"></span><button id="tvM" aria-label="เพิ่มช่อง">+</button></div>
+    <button id="tvE">แก้ไข</button><p id="tvH" hidden>ลากเพื่อย้าย · แตะช่องเพื่อเปลี่ยนค่า · × เอาออก</p></div>
+  <div class="tg"><div class="tgi"></div></div>
 </section>
 </main>
 
@@ -468,10 +510,11 @@ button.dng{color:var(--bad)}
 <div class="lock" id="lock"><div class="unl" id="unl"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#1d262d" stroke-width="3"/><circle class="p" cx="18" cy="18" r="15.9" fill="none" stroke-width="3" pathLength="100" transform="rotate(-90 18 18)"/></svg>กดค้างเพื่อปลดล็อก</div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="core.js?v=3"></script>
+<script src="core.js?v=4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d9"></script>
 <script src="vo2.js?v=2"></script>
-<script src="app.js?v=vo12"></script>
+<script src="tiles.js?v=1"></script>
+<script src="app.js?v=vo13"></script>
 </body>
 </html>

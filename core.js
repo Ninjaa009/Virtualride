@@ -1,5 +1,5 @@
 /* Virtual Ride — pure functions (no DOM). Loaded by the page and by node tests.
-   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null, artifact%|null, balance %|null, 1 when that % is the left leg (0: the meter does not say which)] */
+   Sample layout: [ts(unix s), lat|null, lon|null, ele|null, odo(m), v(m/s), power, hr|null, cad|null, rr[]|0, a1|null, target|null, artifact%|null, balance %|null, 1 when that % is the left leg (0: the meter does not say which), extras|null: values of VR.EXT in that order] */
 var VR = (function(){
   var FIT_EPOCH = 631065600;
 
@@ -93,6 +93,9 @@ var VR = (function(){
   /* ---------- FIT ---------- */
   var TBL=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
   function crc16(bytes,from,to){var c=0;for(var i=from;i<to;i++){var b=bytes[i],t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[b&15];t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[(b>>4)&15]}return c}
+  /* what a power meter may send besides watts, cadence and balance: key in parseCPM, name in the FIT file (15 characters at most), unit */
+  var EXT=[['tq','Torque','Nm'],['fmax','Max force','N'],['fmin','Min force','N'],['tmax','Max torque','Nm'],['tmin','Min torque','Nm'],
+    ['amax','Max angle','deg'],['amin','Min angle','deg'],['tds','Top dead spot','deg'],['bds','Bottom dead spt','deg'],['kj','Meter energy','kJ']];
   /* opt: {tzOffsetSec, ftp, lthr, laps:[startIndex...], lapTrig:[0 manual|1 time|...]} */
   function buildFIT(sm,opt){
     opt=opt||{};
@@ -116,24 +119,27 @@ var VR = (function(){
     dat(0,[4,255,1,(opt.serial||20261209)>>>0,ft(first)]);
     /* DFA a1 + artifact % as developer fields "Alpha1"/"Artifacts" (the names intervals.icu reads from alphaHRV-style files) */
     var hasA1=sm.some(function(x){return x[10]!=null});
-    if(hasA1){
+    var ext=EXT.map(function(e,i){return i}).filter(function(i){return sm.some(function(x){return x[15]&&x[15][i]!=null})});
+    if(hasA1||ext.length){
       B.push(0x47,0,0,207&255,0,3, 1,16,0x0D, 2,2,U16, 3,1,U8);
       B.push(0x07);for(var q=0;q<16;q++)B.push([0x56,0x52,0x2D,0x41,0x31][q]||q);w(255,2);B.push(0);
       B.push(0x48,0,0,206&255,0,6, 0,1,U8, 1,1,U8, 2,1,U8, 3,16,0x07, 8,8,0x07, 14,2,U16);
-      B.push(0x08,0,0,0x88);wstr('Alpha1',16);wstr('',8);w(20,2);
-      B.push(0x08,0,1,0x88);wstr('Artifacts',16);wstr('%',8);w(20,2)}
+      if(hasA1){B.push(0x08,0,0,0x88);wstr('Alpha1',16);wstr('',8);w(20,2);
+        B.push(0x08,0,1,0x88);wstr('Artifacts',16);wstr('%',8);w(20,2)}
+      ext.forEach(function(i){B.push(0x08,0,i+2,0x88);wstr(EXT[i][1],16);wstr(EXT[i][2],8);w(20,2)})}
     def(1,21,[[253,4,U32],[0,1,E],[1,1,E]]);
     dat(1,[ft(first),0,0]);
     var RF=[[253,4,U32],[0,4,S32],[1,4,S32],[2,2,U16],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]];
     var hasBal=sm.some(function(x){return x[13]!=null});
     if(hasBal)RF.push([30,1,U8]);
-    if(hasA1)defDev(2,20,RF,[[0,4,0],[1,4,0]]);else def(2,20,RF);
+    if(hasA1||ext.length)defDev(2,20,RF,(hasA1?[[0,4,0],[1,4,0]]:[]).concat(ext.map(function(i){return [i+2,4,0]})));else def(2,20,RF);
     var SC=2147483648/180,hrvDef=false;
     for(var i=0;i<n;i++){var s=sm[i];
       if(i&&s[0]-sm[i-1][0]>1){dat(1,[ft(sm[i-1][0]),0,4]);dat(1,[ft(s[0]),0,0])}
       var gps=s[1]!=null&&s[2]!=null;
       dat(2,[ft(s[0]),gps?s[1]*SC:0x7FFFFFFF,gps?s[2]*SC:0x7FFFFFFF,s[3]!=null?c16((s[3]+500)*5):0xFFFF,(s[4]-odo0)*100,Math.min(65534,s[5]*1000),c16(s[6]||0),s[7]?Math.min(254,s[7]):255,s[8]!=null?Math.min(254,s[8]):255].concat(hasBal?[fitBal(s[13],s[14])]:[]));
       if(hasA1){wf(s[10]);wf(s[10]!=null&&s[12]!=null?s[12]:null)}
+      ext.forEach(function(i){wf(s[15]?s[15][i]:null)});
       var rr=s[9];
       if(rr&&rr.length){
         if(!hrvDef){def(6,78,[[0,10,U16]]);hrvDef=true}
@@ -192,8 +198,17 @@ var VR = (function(){
     return r}
   function parseCPM(dv){var f=dv.getUint16(0,true),r={power:dv.getInt16(2,true)},o=4;
     if(f&1){var b=dv.getUint8(o++);if(b<=200){r.bal=b/2;r.balL=!!(f&2)}}   // 0xFF and the like: no value
-    if(f&4)o+=2;if(f&16)o+=6;
-    if(f&32&&o+4<=dv.byteLength){r.crank=dv.getUint16(o,true);r.crankT=dv.getUint16(o+2,true)}
+    function has(bit,n){if(!(f&bit))return false;var p=o;o+=n;return p+n<=dv.byteLength?(at=p,true):false}
+    var at=0;
+    if(has(4,2)){r.at=dv.getUint16(at,true)/32;r.atCrank=!!(f&8)}           // sum of torque, Nm; from the crank or from the wheel
+    has(16,6);
+    if(has(32,4)){r.crank=dv.getUint16(at,true);r.crankT=dv.getUint16(at+2,true)}
+    if(has(64,4)){r.fmax=dv.getInt16(at,true);r.fmin=dv.getInt16(at+2,true)}
+    if(has(128,4)){r.tmax=dv.getInt16(at,true)/32;r.tmin=dv.getInt16(at+2,true)/32}
+    if(has(256,3)){r.amax=dv.getUint8(at)|(dv.getUint8(at+1)&15)<<8;r.amin=dv.getUint8(at+1)>>4|dv.getUint8(at+2)<<4}
+    if(has(512,2))r.tds=dv.getUint16(at,true);
+    if(has(1024,2))r.bds=dv.getUint16(at,true);
+    if(has(2048,2))r.kj=dv.getUint16(at,true);
     return r}
   /* names of what a Cycling Power Measurement packet carries besides power (flag bits 0-11; bits 1 and 3 only qualify the one before) */
   var CPM_F={0:'L/R balance',2:'torque',4:'wheel',5:'cadence',6:'max/min force',7:'max/min torque',8:'max/min angle',9:'top dead spot',10:'bottom dead spot',11:'energy'};
@@ -241,6 +256,6 @@ var VR = (function(){
   function hrCapFrom(text){if(!text)return null;var m=String(text).match(/cap\s*(\d{2,3})/i)||String(text).match(/HR\s*[≤<]=?\s*(\d{2,3})/i);var v=m?+m[1]:null;return v&&v>80&&v<220?v:null}
 
   return {hav:hav,buildRoute:buildRoute,at:at,grade:grade,gradeAhead:gradeAhead,step:step,np:np,best:best,stats:stats,a1Threshold:a1Threshold,
-    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,cpmFields:cpmFields,balance:balance,readBal:readBal,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
+    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,cpmFields:cpmFields,EXT:EXT,balance:balance,readBal:readBal,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
 })();
 if(typeof module!=='undefined')module.exports=VR;
