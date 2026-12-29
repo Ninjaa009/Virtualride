@@ -14,7 +14,7 @@ inline void delay(int) {}
 #define LOW 0
 inline void pinMode(int, int) {}
 inline int digitalRead(int) { return BTN ? 0 : 1; }
-inline void rgbLedWrite(int, int r, int g, int b) { LED = r << 16 | g << 8 | b; }
+inline void neopixelWrite(int, int r, int g, int b) { LED = r << 16 | g << 8 | b; }
 inline void xTaskCreatePinnedToCore(void (*)(void *), const char *, int, void *, int, void *, int) {}
 struct SerialT { void begin(int) {} void print(const char *s) { usbOut += s; } void println(const char *s) { usbOut += s; usbOut += "\n"; }
   int available() { return usbIn.size(); } int read() { char c = usbIn[0]; usbIn.erase(0, 1); return c; } };

@@ -259,7 +259,7 @@ function noBT(){if(navigator.bluetooth)return false;say('เบราว์เ�
 async function connectPowerSource(preferred){
   if(noBT())return;
   try{const service=preferred==='power'?S.CPS:S.FTMS;
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,S.BAS,M5.SVC]});
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,S.BAS,M5.SVC,U(0x181a)]});
     if(isM5(dev))await m5HasTrainer(dev);
     const old=st.tDev;st.tDev=dev;st.tPref=preferred;
     onDrop('t',dev);
@@ -285,6 +285,45 @@ async function m5HasTrainer(dev){let t=-1;
   try{const v=await(await(await(await dev.gatt.connect()).getPrimaryService(M5.SVC)).getCharacteristic(M5.STAT)).readValue();t=v.byteLength>2?v.getUint8(2):-1}catch(e){log('อ่านสถานะ M5 ไม่ได้: '+e.message)}
   if(t===2)return;try{dev.gatt.disconnect()}catch(e){}
   throw new Error(t===1?'M5 กำลังหา power meter อยู่ หมุนบันไดแล้วลองใหม่':'M5 ยังไม่ได้เลือก power meter หรือเทรนเนอร์ เปิดหน้าตั้งค่า M5 ก่อน')}
+// Use the same GATT connection when the Atom is also the power source.
+let climateSession;
+$('cClimate').addEventListener('click',async()=>{
+  if(noBT())return;
+  const button=$('cClimate'), status=$('devClimate');
+  button.disabled=true;
+  try{
+    const serviceId=U(0x181a);
+    const dev=isM5(st.tDev)&&st.tDev.gatt.connected ? st.tDev :
+      await navigator.bluetooth.requestDevice({filters:[{namePrefix:'VRide M5'}],optionalServices:[serviceId,S.CPS,S.FTMS,S.BAS,M5.SVC]});
+    if(climateSession)climateSession();
+    st.room={};
+    const listeners=[];
+    function cleanup(){
+      for(const [target,event,fn] of listeners)target.removeEventListener(event,fn);
+      st.room={}; climateSession=null; status.textContent='ยังไม่ได้เชื่อมต่อ';
+    }
+    function listen(target,event,fn){target.addEventListener(event,fn);listeners.push([target,event,fn]);}
+    climateSession=cleanup;
+    listen(dev,'gattserverdisconnected',cleanup);
+    const service=await (await dev.gatt.connect()).getPrimaryService(serviceId);
+    for(const [key,id] of [['temp',0x2a6e],['rh',0x2a6f]]){
+      const ch=await service.getCharacteristic(U(id));
+      listen(ch,'characteristicvaluechanged',()=>{
+        const v=ch.value;
+        if(v.byteLength!==2)return;
+        st.room[key]={value:(key==='temp'?v.getInt16(0,true):v.getUint16(0,true))/100,time:Date.now()};
+        status.textContent='รับค่าจาก M5 แล้ว';
+      });
+      await ch.startNotifications();
+    }
+    status.textContent='เชื่อมต่อแล้ว · รอ SHT';
+  }catch(e){
+    if(e.name!=='NotFoundError'||climateSession){
+      if(climateSession)climateSession();
+      status.textContent='อ่าน SHT ไม่ได้ · ตรวจเฟิร์มแวร์ M5 และสาย Grove';
+    }
+  }finally{button.disabled=false;}
+});
 function stopDemo(){st.demo=false;$('demo').classList.remove('show');$('cD').textContent='โหมดทดลอง (ไม่มีแหล่งวัตต์)';chips();pre()}
 $('cD').addEventListener('click',()=>{if(st.demo){stopDemo();return}
   st.demo=true;$('demo').classList.add('show');$('cD').textContent='ปิดโหมดทดลอง';chips();pre();say('โหมดทดลอง: เลื่อนแถบเพื่อกำหนดวัตต์')});
@@ -398,8 +437,14 @@ function tick(){
   hrAlarm(wall);
   sim()}
 /* what the power meter adds to a second of riding; nothing while the legs rest */
-function extras(){if(!(st.power>0))return[];const e=VR.EXT.map(([k])=>st.pm[k]==null?null:+st.pm[k].toFixed(2)),any=e.some(v=>v!=null),b=st.bal!=null;
-  return any?[b?st.bal:null,b&&st.balL?1:0,e]:b?[st.bal,st.balL?1:0]:[]}
+function extras(){
+  const pedaling=st.power>0, b=pedaling && st.bal!=null;
+  const values=VR.EXT.map(([key])=>{
+    if(key==='temp'||key==='rh')return VR.roomValue(st.room,key,Date.now());
+    return pedaling && st.pm[key]!=null ? +st.pm[key].toFixed(2) : null;
+  });
+  return values.some(v=>v!=null)?[b?st.bal:null,b&&st.balL?1:0,values]:b?[st.bal,st.balL?1:0]:[];
+}
 function record(wall){
   const sec=Math.floor(wall/1000);if(sec<=st.lastSec)return;st.lastSec=sec;
   const p=st.route?VR.at(st.route,st.phys.d):null,rr=st.rrPend;st.rrPend=[];

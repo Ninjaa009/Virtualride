@@ -27,3 +27,10 @@ test('fewer and more lose nothing; a removed tile is the next to come back',()=>
 test('bad or old settings do not break the page',()=>{
   assert.equal(T.clean(null).p.length,3);const c=T.clean({cur:9,p:[{n:99,m:['pw3','pw3','gone','constructor']},{m:[]}]});
   assert.deepEqual(c.p[0],{n:1,m:['pw3']});assert.equal(c.cur,0);assert.ok(c.p[1].m.length)});
+
+test('room measurements expire and zero humidity is valid',()=>{
+  const room={rh:{value:0,time:100},temp:{value:25.6,time:100}};
+  assert.equal(VR.roomValue(room,'rh',101),0);
+  assert.equal(VR.roomValue(room,'temp',15100),null);
+  assert.equal(VR.roomValue(null,'rh',101),null);
+});

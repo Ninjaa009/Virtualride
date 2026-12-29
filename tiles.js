@@ -58,6 +58,8 @@ const M={
   a1:['hr','DFA α1','','DFA α1',4,c=>[fx(c.st.a1,2),c.st.a1!=null?'artifact '+c.st.art.toFixed(1)+'%':c.st.hrStrap?'RR '+(c.st.a1n||0)+'/60':'ต้องใช้สายคาดอก',{cls:'a1'}]],
   ef:['hr','EF','','Efficiency Factor (NP ÷ HR)',4,c=>{const h=c.memo('ah',()=>mean(c.sm,7));return[fx(c.np()&&h?c.np()/h:null,2),'NP ÷ HR เฉลี่ย']}],
 
+  temp:['rd','ROOM TEMP','°C','อุณหภูมิห้อง',5,c=>[fx(VR.roomValue(c.st.room,'temp',Date.now()),1),'M5 · SHT']],
+  rh:['rd','HUMIDITY','%RH','ความชื้นในห้อง',5,c=>[fx(VR.roomValue(c.st.room,'rh',Date.now()),1),'M5 · SHT']],
   time:['rd','TIME','','เวลาปั่น',7,c=>[hms(c.n),'ไม่นับตอนหยุด']],
   el:['rd','ELAPSED','','เวลารวมตั้งแต่เริ่ม',7,c=>[hms(c.st.startWall?(Date.now()-c.st.startWall)/1000:0),'รวมตอนหยุด']],
   clk:['rd','CLOCK','','นาฬิกา',5,()=>[new Date().toTimeString().slice(0,5),'']],
