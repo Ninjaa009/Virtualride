@@ -7,6 +7,7 @@ Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has 
 - `index.html` — layout and styles (instrument-panel UI)
 - `core.js` — pure functions: route/physics, NP/TSS/IF, zones, DFA α1, FIT encoder, BLE parsers, intervals.icu workout parser (node-testable)
 - `app.js` — controller: Bluetooth, ride loop, workouts, uploads, history, diagnostics
+- `tiles.js` — tiles view
 - `vo2.js` — VO₂max estimate, trend, chart and intervals.icu backfill. Treadmill Control (`Ninjaa009/treadmil`) carries an exact copy; both apps share the log `vo2_log` / settings `vo2_cfg` in localStorage (same origin). Change it here first, then copy
 
 ## Features
@@ -14,6 +15,8 @@ Open https://ninjaa009.github.io/Virtualride/ in **Bluefy** on iPad (Safari has 
 - **ERG that lets the legs recover:** cadence under 50 rpm for 2.5 s, a pause or the start asks the trainer for easy watts (40 % FTP); once cadence is back at 60 rpm the target returns over 15 s. Can be switched off under Recording. Logic: `VR.ergEase`, test: `node --test test/erg.test.cjs`
 - **Reconnect:** a lost trainer, power meter or strap is retried 40 times (about 5 minutes), and again on START or when the app comes back to the front
 - **Pedal balance:** when the power meter sends it (Cycling Power Measurement, flag bit 0): 10 s and ride average under the watts, per lap in the summary, and in the FIT file per second, lap and session. `?` means the meter does not say which leg its number is. Pedal smoothness and torque effectiveness have no field in that Bluetooth profile. เมนู → ตรวจระบบ lists what the connected meter really sends. The M5 bridge does not pass balance on
+- **Tiles view (TILES in the header):** big numbers in the manner of a bike computer, three pages (swipe or tap). − and + show fewer or more of the page's list, so the numbers grow or shrink. แก้ไข or a long press: drag to reorder, tap to swap, × to take off. Metrics, layout and settings (`vr_tiles`) are in `tiles.js`; a new metric is one line in `M`. Test: `node --test test/tiles.test.cjs`
+- **Everything the power meter sends:** all fields of the Cycling Power Measurement packet are read (torque, largest and smallest force, torque and angle, dead spots, energy) and the battery level. They are recorded each second and written to the FIT file as named developer fields (`VR.EXT`), only when the meter sends them
 - **HR strap:** HR + RR intervals → live DFA α1 (2-min window); RR written to FIT (HRV messages)
 - **Speed model:** m·1.03·dv/dt = 0.976·P/v − m·g·(sinθ + Crr·cosθ) − ½·ρ·CdA·v²
 - **Routes:** GPX upload, Strava Routes import, on-device library, or ride with no route (no GPS in file); 1 km grade-ahead strip

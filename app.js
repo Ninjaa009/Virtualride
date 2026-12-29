@@ -2,7 +2,7 @@
 {
 const $=id=>document.getElementById(id);
 const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
-const S={FTMS:U(0x1826),IBD:U(0x2ad2),FCP:U(0x2ad9),CPS:U(0x1818),CPM:U(0x2a63),HRS:U(0x180d),HRM:U(0x2a37)};
+const S={FTMS:U(0x1826),IBD:U(0x2ad2),FCP:U(0x2ad9),CPS:U(0x1818),CPM:U(0x2a63),HRS:U(0x180d),HRM:U(0x2a37),BAS:U(0x180f),BAT:U(0x2a19)};
 function load(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v?(d&&typeof d==='object'?Object.assign({},d,v):v):d}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 function del(k){try{localStorage.removeItem(k)}catch(e){}}
@@ -49,11 +49,11 @@ const eink=()=>cfg.theme==='eink';
 function stroke(x,s,k){x.strokeStyle=s.c;x.lineWidth=s.w*k;x.setLineDash(s.d.map(v=>v*k))}
 function applyTheme(){C=PAL[cfg.theme]||PAL.dark;document.documentElement.dataset.theme=eink()?'eink':'';
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=C.bg;
-  if(typeof setTiles==='function'){setTiles();if(st.route&&map)mapRoute(st.route)}mapCache=null;drawWo();drawAll()}
+  if(typeof setTiles==='function'){setTiles();if(st.route&&map)mapRoute(st.route)}mapCache=null;drawWo();drawAll();Tiles.draw()}
 
 /* ---------- state ---------- */
 const st={route:null,noRoute:false,phys:{v:0,d:0,odo:0},running:false,auto:false,zeroSince:null,samples:[],laps:[0],lapTrig:[],
-  power:0,pT:0,cad:null,cT:0,bal:null,balL:false,bT:0,hr:null,hT:0,hrStrap:false,pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,
+  power:0,pT:0,cad:null,cT:0,bal:null,balL:false,bT:0,pm:{},pmT:0,batt:null,hr:null,hT:0,hrStrap:false,pw:[],g:0,lastTick:performance.now(),lastSec:0,demo:false,crankPrev:null,
   tDev:null,tMode:'',tKind:'',tPref:'trainer',hDev:null,ctl:null,startWall:0,pausedMs:0,pauseAt:0,
   rrOk:[],rrBad:[],rrPend:[],a1:null,a1T:0,art:0,a1n:0,tgt:null,lastBak:0};
 const dg={tPk:[],hPk:[],rrPk:[],cp:null,cmd:null,erg:null,simG:null,wake:false,cpm:null,pm:null};
@@ -177,10 +177,11 @@ function onCPM(e){const r=VR.parseCPM(e.target.value),t=Date.now();pk(dg.tPk);
   const f=e.target.value.getUint16(0,true);if(!dg.cpm||dg.cpm.f!==f){log('แพ็กเก็ต power meter: '+(VR.cpmFields(f).join(', ')||'วัตต์อย่างเดียว')+' · '+hex(e.target.value))}dg.cpm={f,v:e.target.value};
   if(r.bal!=null){st.bal=r.bal;st.balL=r.balL;st.bT=t}
   st.power=Math.max(0,r.power);st.pT=t;
-  if(r.crank!=null){const p=st.crankPrev;
+  const x=st.pm;st.pmT=t;for(const [k] of VR.EXT)if(k!=='tq')x[k]=r[k];
+  if(r.crank!=null){const p=st.crankPrev,now={c:r.crank,t:r.crankT,at:r.atCrank?r.at:null};
     if(p){const dr=(r.crank-p.c+65536)%65536,dt=((r.crankT-p.t+65536)%65536)/1024;
-      if(dr>0&&dt>0){st.cad=Math.min(200,dr/dt*60);st.cT=t;st.crankPrev={c:r.crank,t:r.crankT}}}
-    else st.crankPrev={c:r.crank,t:r.crankT}}}
+      if(dr>0&&dt>0){st.cad=Math.min(200,dr/dt*60);st.cT=t;x.tq=now.at!=null&&p.at!=null?(now.at-p.at+2048)%2048/dr:null;st.crankPrev=now}}
+    else st.crankPrev=now}}
 function onCtl(e){const r=VR.parseCP(e.target.value);if(!r)return;dg.cp=Object.assign(r,{t:Date.now()});if(r.op===0)dg.ask=r;log('เทรนเนอร์ตอบ '+(OPN[r.op]||('op '+r.op))+': '+r.text)}
 function onHR(e){const r=VR.parseHR(e.target.value),t=Date.now();pk(dg.hPk);st.hr=r.hr;st.hT=t;
   for(const v of r.rr){pk(dg.rrPk);
@@ -200,7 +201,7 @@ function updA1(now){
   st.a1=a!=null&&isFinite(a)?a:null;st.a1n=win.length}
 async function setupPowerSource(dev,preferred){
   chip('t','wait');$('devT').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
-  st.ctl=null;st.crankPrev=null;st.bal=null;dg.cpm=dg.pm=null;
+  st.ctl=null;st.crankPrev=null;st.bal=null;st.pm={};st.batt=null;dg.cpm=dg.pm=null;
   const gatt=await dev.gatt.connect();let mode='',kind='';
   async function useFTMS(){const s=await gatt.getPrimaryService(S.FTMS),c=await s.getCharacteristic(S.IBD);
     c.addEventListener('characteristicvaluechanged',onIBD);await c.startNotifications();mode='FTMS';kind='trainer';
@@ -226,6 +227,8 @@ async function setupPowerSource(dev,preferred){
 async function probeMeter(gatt){
   const short=u=>u.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/,'$1'),p=dg.pm={svc:[]};
   try{for(const s of await gatt.getPrimaryServices()){let c=[];try{c=(await s.getCharacteristics()).map(x=>short(x.uuid))}catch(e){}p.svc.push(short(s.uuid)+(c.length?' ('+c.join(' ')+')':''))}}catch(e){log('อ่านรายการ service ไม่ได้: '+e.message)}
+  try{const b=await(await gatt.getPrimaryService(S.BAS)).getCharacteristic(S.BAT);st.batt=(await b.readValue()).getUint8(0);
+    b.addEventListener('characteristicvaluechanged',e=>{st.batt=e.target.value.getUint8(0)});await b.startNotifications()}catch(e){}
   log('Power meter มี service: '+(p.svc.join(' · ')||'—'))}
 async function setupHR(dev){
   chip('h','wait');$('devH').textContent='กำลังเชื่อมต่อ '+(dev.name||'')+'…';
@@ -256,7 +259,7 @@ function noBT(){if(navigator.bluetooth)return false;say('เบราว์เ�
 async function connectPowerSource(preferred){
   if(noBT())return;
   try{const service=preferred==='power'?S.CPS:S.FTMS;
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,M5.SVC]});
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[S.FTMS,S.CPS,S.BAS,M5.SVC]});
     if(isM5(dev))await m5HasTrainer(dev);
     const old=st.tDev;st.tDev=dev;st.tPref=preferred;
     onDrop('t',dev);
@@ -358,6 +361,7 @@ function tick(){
   if(st.demo&&!st.tDev){st.power=+$('dw').value;st.pT=wall;st.cad=st.power>0?88:0;st.cT=wall}
   if(wall-st.pT>3000)st.power=0;
   if(wall-st.bT>3000)st.bal=null;
+  if(wall-st.pmT>3000)st.pm={};
   if(wall-st.cT>3000)st.cad=st.tDev||st.demo?0:null;
   if(wall-st.hT>5000)st.hr=null;
   updA1(wall);
@@ -393,11 +397,14 @@ function tick(){
     record(wall)}
   hrAlarm(wall);
   sim()}
+/* what the power meter adds to a second of riding; nothing while the legs rest */
+function extras(){if(!(st.power>0))return[];const e=VR.EXT.map(([k])=>st.pm[k]==null?null:+st.pm[k].toFixed(2)),any=e.some(v=>v!=null),b=st.bal!=null;
+  return any?[b?st.bal:null,b&&st.balL?1:0,e]:b?[st.bal,st.balL?1:0]:[]}
 function record(wall){
   const sec=Math.floor(wall/1000);if(sec<=st.lastSec)return;st.lastSec=sec;
   const p=st.route?VR.at(st.route,st.phys.d):null,rr=st.rrPend;st.rrPend=[];
   st.samples.push([sec,p?+p.lat.toFixed(7):null,p?+p.lon.toFixed(7):null,p?+p.ele.toFixed(1):null,+st.phys.odo.toFixed(2),+st.phys.v.toFixed(3),Math.round(st.power),st.hr?Math.round(st.hr):null,st.cad!=null?Math.round(st.cad):null,
-    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(3):null,st.tgt!=null?Math.round(st.tgt):null,st.a1!=null?+st.art.toFixed(1):null].concat(st.bal!=null&&st.power>0?[st.bal,st.balL?1:0]:[]));
+    rr.length?rr:0,st.a1!=null?+st.a1.toFixed(3):null,st.tgt!=null?Math.round(st.tgt):null,st.a1!=null?+st.art.toFixed(1):null].concat(extras()));
   if(st.samples.length%15===0)backup()}
 let hrAlT=0;
 function hrCap(){return wo.on&&wo.cap?wo.cap:cfg.hrcap||0}
@@ -481,6 +488,7 @@ $('fin').addEventListener('click',()=>{
   const K=[['TIME',hms(s.t)],['ELAPSED',hms(s.elapsed)],['DIST',s.km.toFixed(2)+' km'],['AVG',Math.round(s.ap)+' W'],['NP',Math.round(s.np)+' W'],['IF',s.if.toFixed(2)],['TSS',Math.round(s.tss)],
     ['AVG HR',s.ahr?Math.round(s.ahr)+'':'—'],['MAX HR',s.maxhr||'—'],['HR @ α1 0.75',a1],['BEST 5 s',rw(s.best.s5)],['BEST 1 m',rw(s.best.m1)],['BEST 5 m',rw(s.best.m5)],['BEST 20 m',rw(s.best.m20)]];
   const lr=VR.balance(sm);if(lr)K.push(['L / R %',balTxt({p:Math.round(lr.p),left:lr.left})]);
+  for(const [i,t,u,d] of [[0,'AVG TORQUE','Nm',1],[1,'AVG MAX FORCE','N',0],[7,'TOP DEAD SPOT','°',0],[8,'BOTTOM DEAD SPOT','°',0]]){const a=sm.filter(r=>r[15]&&r[15][i]!=null);if(a.length)K.push([t,(a.reduce((q,r)=>q+r[15][i],0)/a.length).toFixed(d)+' '+u])}
   K.unshift(['พลังงานโดยประมาณ',rideKcal(sm.reduce((sum,row)=>sum+row[6],0))+' kcal']);
   const estimate=vtFit(sm.map(row=>({t:row[0],pw:row[6],hr:row[7],a1:row[12]<=5?row[10]:null})));
   $('power-fit').hidden=!estimate.fw;
@@ -823,7 +831,7 @@ function drawAhead(){
   g.forEach((v,i)=>{cells.children[i].style.background=col(v);cells.children[i].title=v==null?'':(v*100).toFixed(1)+'%'});
   let mx=-1,mi=-1;g.forEach((v,i)=>{if(v!=null&&v>mx){mx=v;mi=i}});
   $('ah-txt').textContent=mx>=0.03?'MAX '+(mx*100).toFixed(1)+'% · IN '+(mi*100)+' m':mx>-1?'MAX '+(mx*100).toFixed(1)+'%':'END'}
-function drawAll(){drawLive();if(map)updateMap();else drawMapFallback();drawAhead()}
+function drawAll(){if(Tiles.on)return;drawLive();if(map)updateMap();else drawMapFallback();drawAhead()}
 new ResizeObserver(()=>{mapCache=null;drawAll();drawWo()}).observe($('cv-live'));
 
 /* ---------- render (2 Hz) ---------- */
@@ -880,7 +888,7 @@ function render(){
     $('seg-lk').textContent='LAP TIME';$('seg-left').textContent=ms(lap.length);$('seg-left').classList.remove('hot');
     $('seg-aw').textContent=r0(lapAvg(lap.map(s=>s[6])));$('seg-ah').textContent=r0(lapAvg(lap.map(s=>s[7])));
     $('seg-nk').textContent='LAP DIST';$('seg-next').textContent=lap.length?((lap[lap.length-1][4]-lap[0][4])/1000).toFixed(2):'0.00'}
-  if(heavy)drawAll();if(drawerTab==='diag'&&$('drawer').classList.contains('show'))renderDiag()}
+  Tiles.draw();if(heavy)drawAll();if(drawerTab==='diag'&&$('drawer').classList.contains('show'))renderDiag()}
 setInterval(render,500);
 
 /* ---------- diagnostics ---------- */
@@ -893,6 +901,7 @@ function renderDiag(){
     ['Power source',st.tDev?c(!!st.tMode,(st.tDev.name||'?')+' · '+(st.tKind==='power'?'Power Meter':'Smart Trainer')+' · '+(st.tMode||'กำลังต่อ')):st.demo?c(null,'DEMO'):c(false,'ยังไม่ได้เชื่อมต่อ')],
     ['Power data',st.tDev?c(tr>=1,tr.toFixed(1)+' pkt/s · power '+Math.round(st.power)+' W · '+age(st.pT)):'—'],
     ['Power meter ส่ง',dg.cpm?esc(['วัตต์'].concat(VR.cpmFields(dg.cpm.f)).join(' · '))+(dg.cpm.f&1?'':' · '+c(null,'ไม่มี L/R balance'))+'<br><small>'+hex(dg.cpm.v)+'</small>':'—'],
+    ['แบต power meter',st.batt!=null?c(st.batt>20,st.batt+'%'):'—'],
     ['Service ในมิเตอร์',dg.pm?esc(dg.pm.svc.join(' · ')||'—'):'—'],
     ['Control point',st.ctl?c(true,'มี'):st.tDev?c(false,'ไม่มี (ERG/Sim ใช้ไม่ได้)'):'—'],
     ['Last command',dg.cmd?(OPN[dg.cmd.op]||dg.cmd.op)+' · '+age(dg.cmd.t)+' ago':'—'],
@@ -932,7 +941,8 @@ const segW=g=>{if(!g||g.a==null)return'ตาม HR / RPE';const a=Math.round(g.
 const segN=g=>g.t||(g.a!=null?Math.round((g.a+g.b)/2/cfg.ftp*100)+'% FTP':'ปั่นอิสระ');
 function planNow(){if(!wo.segs.length)return null;const c=woAt(wo.t),n=wo.segs.length;if(!c)return{done:true,n,name:wo.name};const x=wo.segs[c.i+1];
   return{i:c.i,n,f:c.f,name:wo.name,step:segN(c.seg),left:c.left,time:ms(c.left),w:c.seg.a!=null?Math.round((c.seg.a+(c.seg.b-c.seg.a)*c.f)*wo.int/100)+' W':'ตาม HR',next:x?{step:segN(x),w:segW(x),time:ms(x.d)}:null}}
+Tiles.init({st,wo,cfg,say,plan:planNow,cap:hrCap,pal:()=>C,flags:()=>dg.cpm&&dg.cpm.f,load:()=>load('vr_tiles',null),save:v=>save('vr_tiles',v),back:()=>{mapCache=null;if(map)map.invalidateSize();drawAll()}});
 if(window.View3D)View3D.init({st,wo,cfg,say,log,eink,plan:planNow});
 /* test hook (only with ?vrtest) */
-if(/vrtest/.test(location.search))window.vrTest={st,wo,cfg,newLap,hr(h,rr){const b=[0x10,h];rr.forEach(v=>{const u=Math.round(v*1.024);b.push(u&255,u>>8)});onHR({target:{value:new DataView(new Uint8Array(b).buffer)}})}};
+if(/vrtest/.test(location.search))window.vrTest={st,wo,cfg,newLap,loadWorkout,setNoRoute,hr(h,rr){const b=[0x10,h];rr.forEach(v=>{const u=Math.round(v*1.024);b.push(u&255,u>>8)});onHR({target:{value:new DataView(new Uint8Array(b).buffer)}})}};
 }
