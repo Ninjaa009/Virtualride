@@ -94,8 +94,12 @@ var VR = (function(){
   var TBL=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
   function crc16(bytes,from,to){var c=0;for(var i=from;i<to;i++){var b=bytes[i],t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[b&15];t=TBL[c&15];c=(c>>4)&0x0FFF;c=c^t^TBL[(b>>4)&15]}return c}
   /* what a power meter may send besides watts, cadence and balance: key in parseCPM, name in the FIT file (15 characters at most), unit */
+  function roomValue(room,key,now){
+    var item=room && room[key];
+    return item && now-item.time<15000 ? item.value : null;
+  }
   var EXT=[['tq','Torque','Nm'],['fmax','Max force','N'],['fmin','Min force','N'],['tmax','Max torque','Nm'],['tmin','Min torque','Nm'],
-    ['amax','Max angle','deg'],['amin','Min angle','deg'],['tds','Top dead spot','deg'],['bds','Bottom dead spt','deg'],['kj','Meter energy','kJ']];
+    ['amax','Max angle','deg'],['amin','Min angle','deg'],['tds','Top dead spot','deg'],['bds','Bottom dead spt','deg'],['kj','Meter energy','kJ'],['temp','Room temp','degC'],['rh','Room humidity','%']];
   /* opt: {tzOffsetSec, ftp, lthr, laps:[startIndex...], lapTrig:[0 manual|1 time|...]} */
   function buildFIT(sm,opt){
     opt=opt||{};
@@ -256,6 +260,6 @@ var VR = (function(){
   function hrCapFrom(text){if(!text)return null;var m=String(text).match(/cap\s*(\d{2,3})/i)||String(text).match(/HR\s*[≤<]=?\s*(\d{2,3})/i);var v=m?+m[1]:null;return v&&v>80&&v<220?v:null}
 
   return {hav:hav,buildRoute:buildRoute,at:at,grade:grade,gradeAhead:gradeAhead,step:step,np:np,best:best,stats:stats,a1Threshold:a1Threshold,
-    ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,cpmFields:cpmFields,EXT:EXT,balance:balance,readBal:readBal,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
+    roomValue:roomValue,ergEase:ergEase,buildFIT:buildFIT,crc16:crc16,parseIBD:parseIBD,parseCPM:parseCPM,cpmFields:cpmFields,EXT:EXT,balance:balance,readBal:readBal,parseHR:parseHR,parseCP:parseCP,dfa:dfa,flattenWorkout:flattenWorkout,hrCapFrom:hrCapFrom,PZ:PZ,HZ:HZ}
 })();
 if(typeof module!=='undefined')module.exports=VR;

@@ -14,7 +14,10 @@
 #include <vector>
 #include "bridge.h"
 
-#define VERSION "1.3"
+#include "climate.h"
+static ClimateSensor climate;
+static NimBLECharacteristic *airTemp, *airHumidity;
+#define VERSION "1.4"
 #define LED_PIN 27
 #define BTN_PIN 39
 #define NAME "VRide M5"
@@ -362,11 +365,12 @@ static void advertise() {
 static void led(uint8_t r, uint8_t g, uint8_t b) {
   static uint32_t was = 0xffffffff;
   uint32_t k = (r << 16) | (g << 8) | b;
-  if (k != was) { was = k; rgbLedWrite(LED_PIN, r, g, b); }
+  if (k != was) { was = k; neopixelWrite(LED_PIN, r, g, b); }
 }
 
 void setup() {
   Serial.begin(115200);
+  climate.begin();
   pinMode(BTN_PIN, INPUT);  // the board has its own pull-up
   led(20, 20, 20);
   {
@@ -413,6 +417,10 @@ void setup() {
   fcp = f->createCharacteristic("2AD9", W | NIMBLE_PROPERTY::INDICATE);
   fcp->setCallbacks(&controlCb);
 
+  NimBLEService *ess = srv->createService("181A");
+  airTemp = ess->createCharacteristic("2A6E", R | N);
+  airHumidity = ess->createCharacteristic("2A6F", R | N);
+
   NimBLEService *dis = srv->createService("180A");
   dis->createCharacteristic("2A29", R)->setValue("Virtualride");
   dis->createCharacteristic("2A24", R)->setValue("Atom Lite bridge");
@@ -438,6 +446,12 @@ void loop() {
   static uint32_t nextSend = 0, nextAdv = 0, btnAt = 0;
   static bool btnWas = false, held = false;
   uint32_t now = millis();
+
+  int16_t t; uint16_t rh;
+  if (climate.sample(now, t, rh)) {
+    airTemp->setValue((const uint8_t *)&t, 2); airTemp->notify();
+    airHumidity->setValue((const uint8_t *)&rh, 2); airHumidity->notify();
+  }
 
   bool btn = digitalRead(BTN_PIN) == LOW;
   if (btn != btnWas && now - btnAt > 60) {

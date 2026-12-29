@@ -359,6 +359,7 @@ body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:
           <div class="row"><span class="imsg" id="devT">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">Smart Trainer ใช้ Bluetooth FTMS และควบคุม ERG/Sim ได้เมื่ออุปกรณ์รองรับ · Power Meter ใช้ Bluetooth Cycling Power และอ่าน Power/Cadence อย่างเดียว</p></div>
         <div class="grp"><h3>Heart rate</h3>
+          <div class="row"><button id="cClimate">เชื่อมต่อ M5 · SHT</button><span class="imsg" id="devClimate">ยังไม่ได้เชื่อมต่อ</span></div>
           <div class="row"><button id="cH">เชื่อมต่อสายคาดอก</button><span class="imsg" id="devH">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">DFA α1 ต้องใช้สายคาดอกที่ส่งค่า RR เช่น Polar H10 · ชุบน้ำแผ่นสายก่อนปั่น</p></div>
         <div class="grp"><h3>Apple Watch</h3>
@@ -510,11 +511,11 @@ body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:
 <div class="lock" id="lock"><div class="unl" id="unl"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#1d262d" stroke-width="3"/><circle class="p" cx="18" cy="18" r="15.9" fill="none" stroke-width="3" pathLength="100" transform="rotate(-90 18 18)"/></svg>กดค้างเพื่อปลดล็อก</div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="core.js?v=4"></script>
+<script src="core.js?v=climate1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="view3d.js?v=3d9"></script>
 <script src="vo2.js?v=2"></script>
-<script src="tiles.js?v=1"></script>
-<script src="app.js?v=vo13"></script>
+<script src="tiles.js?v=climate1"></script>
+<script src="app.js?v=climate1"></script>
 </body>
 </html>
