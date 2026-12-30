@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
+<link rel="stylesheet" href="climate.css?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -358,10 +359,13 @@ body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:
           <div class="row"><button id="cT">เชื่อมต่อ Smart Trainer</button><button id="cP">เชื่อมต่อ Power Meter</button></div>
           <div class="row"><span class="imsg" id="devT">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">Smart Trainer ใช้ Bluetooth FTMS และควบคุม ERG/Sim ได้เมื่ออุปกรณ์รองรับ · Power Meter ใช้ Bluetooth Cycling Power และอ่าน Power/Cadence อย่างเดียว</p></div>
-        <div class="grp"><h3>Heart rate</h3>
+        <div class="grp"><h3>Room climate</h3>
           <div class="row"><button id="cClimate">เชื่อมต่อ M5 · SHT</button><span class="imsg" id="devClimate">ยังไม่ได้เชื่อมต่อ</span></div>
+          <p class="note">กดค้างที่ไทล์เพื่อเพิ่ม Room Temp, Humidity หรือ Dew Point</p></div>
+        <div class="grp"><h3>Heart rate</h3>
           <div class="row"><button id="cH">เชื่อมต่อสายคาดอก</button><span class="imsg" id="devH">ยังไม่ได้เชื่อมต่อ</span></div>
           <p class="note">DFA α1 ต้องใช้สายคาดอกที่ส่งค่า RR เช่น Polar H10 · ชุบน้ำแผ่นสายก่อนปั่น</p></div>
+        <div class="grp"><h3>BLE LAB</h3><a href="beacio-test.html" target="_blank" rel="noopener" style="color:var(--pwr)">ทดสอบส่ง Power + HR ผ่าน beacio ↗</a></div>
         <div class="grp"><h3>Apple Watch</h3>
           <p class="note">ให้ M5 ต่อ power meter แล้วส่งต่อให้นาฬิกา ส่วนแอปนี้กดเชื่อมต่อด้านบน แล้วเลือก VRide M5 แทน power meter · <a href="m5/ui.html" style="color:inherit" target="_blank" rel="noopener">ตั้งค่า M5</a> · <a href="m5/" style="color:inherit" target="_blank" rel="noopener">ติดตั้ง M5</a> · <a href="android/" style="color:inherit" target="_blank" rel="noopener">แอปจอ M5 บน e-reader</a></p></div>
         <div class="grp"><h3>Demo</h3>
@@ -477,6 +481,7 @@ body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:
   <div class="card">
     <div><h2 id="mt">RIDE SUMMARY</h2><div class="sub" id="msub"></div></div>
     <div class="kpi" id="kpi"></div>
+    <section id="climateReport" hidden></section>
     <section><h2>VO₂MAX <span class="num" id="vo2v" style="font-size:22px;letter-spacing:0;margin-left:8px">–</span></h2><p class="note" id="vo2t"></p><div class="row"><button id="vo2go">ดู Progress</button></div></section>
     <section><h2>DFA α1 เทียบกำลังปั่น</h2><div class="scat" id="power-fit"><svg width="100%" height="100%" aria-label="DFA α1 เทียบกำลังเฉลี่ยสองนาที"></svg></div><p class="note" id="power-note"></p></section>
     <div class="two">
@@ -513,9 +518,11 @@ body.tv #tv{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;gap:
 
 <script src="core.js?v=climate1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="view3d.js?v=3d9"></script>
+<script src="view3d.js?v=3d10"></script>
 <script src="vo2.js?v=2"></script>
-<script src="tiles.js?v=climate1"></script>
-<script src="app.js?v=climate15"></script>
+<script src="climate.js?v=3"></script>
+<script src="climate-ui.js?v=3"></script>
+<script src="tiles.js?v=climate3"></script>
+<script src="app.js?v=climate3"></script>
 </body>
 </html>

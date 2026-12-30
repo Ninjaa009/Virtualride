@@ -562,7 +562,13 @@ $('fin').addEventListener('click',()=>{
     return '<tr><td>'+(i+1)+'</td><td>'+ms(ls.t)+'</td><td>'+ls.km.toFixed(2)+'</td><td>'+Math.round(ls.ap)+'</td><td>'+Math.round(ls.np)+'</td><td>'+(ls.ahr?Math.round(ls.ahr):'—')+'</td>'+(lr?'<td>'+balTxt(VR.balance(seg))+'</td>':'')+'</tr>'}).join('');
   try{vo2Ride()}catch(e){log('VO2max: '+e.message)}
   $('modal').classList.add('show');requestAnimationFrame(()=>drawScatter(sm,s.a1));
-  saveRide().then(()=>{if(up.auto&&(up.toS||up.toI))uploadAll()})});
+  const panel=$('climateReport');panel.hidden=true;panel.dataset.ride=String(sm[0][0]);
+  saveRide().then(()=>{
+    if(up.auto&&(up.toS||up.toI))uploadAll();
+    if(panel.dataset.ride!==String(sm[0][0]))return;
+    return showClimate(panel,sm,cfg.ftp,sm[0][0]);
+  }).catch(e=>log('Climate: '+e.message));
+  });
 function drawScatter(sm,fitL){
   const {x,W,H,k}=fit($('cv-scat'));x.clearRect(0,0,W,H);
   const pts=sm.filter(s=>s[7]&&s[10]!=null);x.font=(11*k)+'px "IBM Plex Mono",monospace';
@@ -594,7 +600,7 @@ async function saveRide(){
   try{const sm=st.samples,s=lastStats||VR.stats(sm,cfg.ftp,cfg.lthr),f=fitFile(sm),id=sm[0][0];
     const summary={kpi:$('kpi').innerHTML,zp:$('zp').innerHTML,zh:$('zh').innerHTML,laps:$('laps').innerHTML,note:$('power-note').textContent,points:sm.map(r=>[r[0],r[6],r[7],r[10],r[12]])};
     const old=await rideGet(id).catch(()=>null);
-    await ridePut({id,summary,fname:f.name,name:'Virtual Ride'+(st.route?' · '+st.route.name:'')+(wo.segs.length?' · '+wo.name:''),t:s.t,km:s.km,ap:s.ap,np:s.np,tss:s.tss,hr:s.ahr,fit:await f.arrayBuffer(),up:old&&old.t===s.t?old.up:{}});
+    await ridePut({id,summary,z2:old?.cooling?Climate.analyze(sm,cfg.ftp).z2:null,cooling:old?.cooling,fanSec:old?.fanSec,fname:f.name,name:'Virtual Ride'+(st.route?' · '+st.route.name:'')+(wo.segs.length?' · '+wo.name:''),t:s.t,km:s.km,ap:s.ap,np:s.np,tss:s.tss,hr:s.ahr,fit:await f.arrayBuffer(),up:old&&old.t===s.t?old.up:{}});
     curRide=id;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
     $('svmsg').textContent='เก็บการปั่นนี้ไว้ในเครื่องแล้ว · ดูย้อนหลังได้ที่เมนู → ประวัติ';log('เก็บการปั่นในเครื่อง '+f.name)}
   catch(e){$('svmsg').textContent='เก็บในเครื่องไม่ได้ ('+e.message+') · กด SAVE FIT ไว้ก่อน';log('เก็บการปั่นไม่ได้: '+e.message)}}
@@ -618,19 +624,37 @@ function readRideReport(buffer){
       else if(size===1)v[key]=d.getUint8(p);else if(size===2)v[key]=d.getUint16(p,true);else if(size===4)v[key]=d.getUint32(p,true);
       p+=size;
     }
-    if(kind===20)points.push({t:v[253],pw:v[7],hr:v[3]===255?null:v[3],a1:extra[1]<=5?extra[0]:null,bal:VR.readBal(v[30])});
+    if(kind===20)points.push({ext:VR.EXT.map((_,i)=>extra[i+2]??null),t:v[253],pw:v[7],hr:v[3]===255?null:v[3],a1:extra[1]<=5?extra[0]:null,bal:VR.readBal(v[30])});
     if(kind===19)laps.push(v);
     if(kind===18&&v[45]<65535)ftp=v[45];
     if(kind===18)bal=VR.readBal(v[37],true);
   }
   return {points,laps,ftp,bal};
 }
+async function showClimate(panel,samples,ftp,id,record){
+  const data=Climate.analyze(samples,ftp);
+  if(!data.points.some(p=>p.temp!=null||p.rh!=null))return;
+  const current=record||await rideGet(id).catch(()=>null);
+  if(panel.dataset.ride&&panel.dataset.ride!==String(id))return;
+  ClimateUI.render(panel,data,ftp,current,async patch=>{
+    const stored=await idb('rides','readwrite',store=>{
+      const req=store.get(id);
+      req.onsuccess=()=>{if(req.result)store.put(Object.assign(req.result,patch))};
+      return req;
+    });
+    if(!stored)throw Error('Missing ride');
+    if(current)Object.assign(current,patch);
+  },async()=> (await rideAll()).filter(r=>r.id!==id&&r.cooling&&r.z2?.seconds));
+}
 function openRideReport(r){
+  let climateRows,rideFtp;
   const box=document.createElement('dialog');box.className='ride-report';
   const escText=esc;
   let body='';
   try{
     const {points,laps,ftp,bal:ses}=readRideReport(r.fit),v=vtFit(points);
+    rideFtp=ftp;
+    climateRows=points.map(p=>{const row=[p.t];row[6]=p.pw;row[7]=p.hr;row[15]=p.ext;return row});
     const paired=points.filter(p=>p.hr>0),half=Math.floor(paired.length/2);
     const efficiency=a=>a.reduce((s,p)=>s+p.pw,0)/a.reduce((s,p)=>s+p.hr,0);
     const drift=half>=600?100*(1-efficiency(paired.slice(half))/efficiency(paired.slice(0,half))):NaN;
@@ -644,6 +668,10 @@ function openRideReport(r){
     if(v.fw){body+='<div class="scat"><svg width="100%" height="100%"></svg></div>';requestAnimationFrame(()=>{if(box.open)drawVt(box.querySelector('.scat'),v)})}
   }catch(e){body='<p>'+hms(r.t)+' · '+r.km.toFixed(2)+' km · '+rw(r.ap)+' · อ่านรายละเอียด FIT ไม่สำเร็จ</p>'}
   box.innerHTML='<header><b>'+escText(r.name)+'</b><button>ปิด</button></header><small>'+new Date(r.id*1000).toLocaleString('th-TH')+'</small>'+body;
+  if(climateRows){
+    const panel=document.createElement('section');panel.hidden=true;
+    box.append(panel);showClimate(panel,climateRows,rideFtp,r.id,r).catch(e=>log('Climate: '+e.message));
+  }
   document.body.append(box);box.querySelector('button').onclick=()=>box.close();box.onclose=()=>box.remove();box.showModal();
 }
 

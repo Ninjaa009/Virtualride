@@ -59,6 +59,7 @@ const M={
   ef:['hr','EF','','Efficiency Factor (NP ÷ HR)',4,c=>{const h=c.memo('ah',()=>mean(c.sm,7));return[fx(c.np()&&h?c.np()/h:null,2),'NP ÷ HR เฉลี่ย']}],
 
   temp:['rd','ROOM TEMP','°C','อุณหภูมิห้อง',5,c=>[fx(VR.roomValue(c.st.room,'temp',Date.now()),1),'M5 · SHT']],
+  dew:['rd','DEW POINT','°C','จุดน้ำค้าง',5,c=>{const now=Date.now(),read=k=>VR.roomValue(c.st.room,k,now);return [fx(Climate.dew(read('temp'),read('rh')),1),'M5 · SHT']}],
   rh:['rd','HUMIDITY','%RH','ความชื้นในห้อง',5,c=>[fx(VR.roomValue(c.st.room,'rh',Date.now()),1),'M5 · SHT']],
   time:['rd','TIME','','เวลาปั่น',7,c=>[hms(c.n),'ไม่นับตอนหยุด']],
   el:['rd','ELAPSED','','เวลารวมตั้งแต่เริ่ม',7,c=>[hms(c.st.startWall?(Date.now()-c.st.startWall)/1000:0),'รวมตอนหยุด']],
