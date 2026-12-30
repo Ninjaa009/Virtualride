@@ -16,17 +16,18 @@ button:disabled,select:disabled{opacity:.48}#start{background:#81edc3;color:#082
 <h1>ทดสอบส่งออกจาก iPhone</h1>
 <p>เปิด Safari + beacio ค้างไว้ แล้วค้นหา VRide Test จากอีกเครื่องใน MyWhoosh</p>
 <select id="mode" aria-label="แหล่งข้อมูล"><option value="sim">ค่าจำลอง · สลับทุก 5 วินาที</option><option value="live">มิเตอร์และสายคาดจริง</option></select>
-<select id="channels" aria-label="บริการ"><option value="both">Power + HR</option><option value="hr">HR</option><option value="power">Power</option></select>
+<select id="channels" aria-label="บริการ"><option value="both">Power + HR</option><option value="hr">HR</option><option value="power" selected>Power</option></select>
 <section id="power"><b>Power · 1818</b><output>— W</output><small>รอเริ่ม</small><button hidden>เชื่อมมิเตอร์</button></section>
 <section id="hr"><b>Heart rate · 180D</b><output>— bpm</output><small>รอเริ่ม</small><button hidden>เชื่อมสายคาด</button></section>
 <button id="start">เริ่มส่ง BLE</button> <button id="stop">หยุดและตัดการเชื่อมต่อ</button>
+<button id="powerOnly" hidden>ลองส่งเฉพาะ Power</button>
 <p id="status" role="status"></p>
 <small>เมื่อใช้ค่าจริง อุปกรณ์ใกล้เคียงที่เชื่อมและสมัครรับจะได้รับค่าที่เลือก ตรวจตัวเลขบนเครื่องรับก่อนสรุปผล ปิดแท็บเมื่อทดสอบเสร็จ</small>
 <script>
 const el=id=>document.getElementById(id);
 const uuid=id=>'0000'+id+'-0000-1000-8000-00805f9b34fb';
 const mode=el('mode'), channels=el('channels'), start=el('start'), stop=el('stop');
-const report=message=>el('status').textContent=message;
+const report=message=>{el('powerOnly').hidden=true;el('status').textContent=message};
 const sources=[
   {id:'power',service:uuid('1818'),field:uuid('2a63'),unit:'W',demo:[150,200]},
   {id:'hr',service:uuid('180d'),field:uuid('2a37'),unit:'bpm',demo:[90,110]}
@@ -163,11 +164,13 @@ start.onclick=async()=>{
     p.addEventListener('subscriptionchange',subscribers);
     p.addEventListener('advertisingstatechange',advertisingChanged);
   }
-  let stage='เพิ่มบริการ';
+  let stage='เพิ่มบริการ',adding=null;
+  report('กำลังเตรียม BLE');
   try{
     for(const s of selected()){
       s.sent=0;s.queued=false;
       if(registered.has(s.id))continue;
+      adding=s;
       stage='เพิ่ม '+s.id;
       const characteristics=[{uuid:s.field,properties:['notify']}];
       if(s.id==='power')characteristics.push(
@@ -176,6 +179,7 @@ start.onclick=async()=>{
       );
       await p.addService({uuid:s.service,characteristics});
       registered.add(s.id);
+      adding=null;
       if(token!==generation)return;
     }
     stage='ประกาศบริการ';
@@ -196,12 +200,28 @@ start.onclick=async()=>{
       return;
     }
     if(mode.value==='sim')sources.forEach(resetSource);
-    report(stage+' · '+e.name+' · '+e.message+' · ตรวจ Website Pass หรือเปิดแท็บใหม่');
+    // A duplicate may belong to an earlier page. Never assume its characteristics
+    // match this session or send real readings to its subscribers.
+    const message=String(e?.message??e);
+    if(adding&&message.toLowerCase().includes('service '+adding.service+' is already registered')){
+      report(adding.id.toUpperCase()+' ลงทะเบียนใน beacio อยู่แล้ว · ปิดแท็บ BLE Test เดิม แล้วเปิด Safari แท็บใหม่เพื่อใช้บริการนี้');
+      el('powerOnly').hidden=adding.id!=='hr'||channels.value!=='both'||!registered.has('power');
+      return;
+    }
+    const hint=e?.name==='NotSupportedError'?' · ตรวจ Website Pass และเปิดแอป beacio อีกครั้ง':'';
+    report(stage+' · '+(e?.name||'Error')+' · '+message+hint);
   }finally{starting=false;render()}
+};
+el('powerOnly').onclick=()=>{
+  if(active||connecting||starting||stopping||channels.value!=='both')return;
+  channels.value='power';
+  resetSource(sources[1]);
+  render();
+  start.click();
 };
 stop.onclick=()=>halt();
 for(const s of sources)el(s.id).querySelector('button').onclick=()=>connect(s);
-mode.onchange=channels.onchange=()=>{generation++;sources.forEach(resetSource);render()};
+mode.onchange=channels.onchange=()=>{generation++;sources.forEach(resetSource);report('');render()};
 window.addEventListener('pagehide',()=>{if(active||starting||connecting||sources.some(s=>s.device))halt()});
 render();
 </script>
