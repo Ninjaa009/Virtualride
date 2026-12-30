@@ -11,7 +11,7 @@ let asset, pending;
 // rider (one continuous skin), fitted to this bike's saddle, pedals and bars.
 export function loadCanyon(base) {
   if (pending) return pending;
-  pending = new GLTFLoader().loadAsync(base + 'TT_Bike.glb').then(({scene, animations}) => {
+  pending = new GLTFLoader().loadAsync(base + 'TT_Bike.glb?v=2').then(({scene, animations}) => {
     const clip = animations.find(a => a.name === 'Pedal_Loop');
     if (!clip || !(clip.duration > 0)) throw new Error('TT_Bike: missing Pedal_Loop');
     for (const name of [...wheels, 'Crank']) {
