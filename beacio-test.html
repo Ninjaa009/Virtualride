@@ -1,241 +1,298 @@
 <!doctype html>
 <html lang="th">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Virtual Ride · BLE Lab V2</title>
+<title>Virtual Ride · BLE Lab V3</title>
 <style>
-body{background:#10151b;color:#f4f8fb;font:16px/1.55 system-ui;margin:5vh auto;padding:0 18px;max-width:560px}
-header,small{color:#a5bbc9}header{letter-spacing:2px;font-size:13px}h1{font-size:27px;margin:6px 0}
-section{background:#1b2631;padding:16px;border-radius:16px;margin:14px 0}
+body{background:#10151b;color:#f4f8fb;font:16px/1.55 system-ui;margin:4vh auto;padding:0 18px 30px;max-width:650px}
+header,small{color:#a5bbc9}header{letter-spacing:2px;font-size:13px}h1{font-size:29px;margin:6px 0}h2{font-size:17px;margin:0 0 8px}
+section{background:#1b2631;padding:16px;border-radius:16px;margin:14px 0;border:1px solid #304251}
 button,select{font:inherit;background:#304251;color:inherit;border:0;border-radius:10px;padding:11px 14px;margin:4px 0}
-button:disabled,select:disabled{opacity:.48}#start{background:#81edc3;color:#082a21;font-weight:700}
-#stop{color:#ffb09d}output{display:block;font:bold 34px system-ui;color:#81edc3}
-#status{overflow-wrap:anywhere}small{display:block;margin:5px 0}
-select{width:100%;margin:4px 0 12px;box-sizing:border-box}
-label{display:block;color:#a5bbc9;font-size:14px}
-#details{color:#81edc3;font-weight:600}
-#packet{overflow-wrap:anywhere;font:12px/1.6 monospace}
-section{border:1px solid #304251}
+button:disabled,select:disabled{opacity:.48}#start{background:#81edc3;color:#082a21;font-weight:700}#stop{color:#ffb09d}
+output{display:block;font:bold 34px system-ui;color:#81edc3}#status{overflow-wrap:anywhere;min-height:2.8em}small{display:block;margin:5px 0}
+select{width:100%;margin:4px 0 12px;box-sizing:border-box}label{display:block;color:#a5bbc9;font-size:14px}
+#details{color:#81edc3;font-weight:600}.packet,pre{overflow-wrap:anywhere;font:13px/1.6 monospace;color:#b6d6f0;white-space:pre-wrap}
+pre{background:#111a22;padding:10px;max-height:280px;overflow:auto}.warn{color:#ffd0a2}.actions{display:flex;flex-wrap:wrap;gap:8px}.metric{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{border-left:3px solid #81edc3;padding-left:10px}a{color:#9ed7ff}.table{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px}
 </style>
-<header>VIRTUAL RIDE / BLE LAB V2</header>
-<h1>Cycling Power</h1>
-<p>เปิด Safari + beacio ค้างไว้บน iPad หรือ iPhone แล้วเชื่อมต่อจาก Health Devices บน Apple Watch หรือจาก MyWhoosh ชื่อที่พบอาจเป็นชื่อเครื่อง</p>
-<label for="mode">แหล่งวัตต์</label>
-<select id="mode" aria-label="แหล่งกำลัง"><option value="sim">จำลอง 150 / 200 W · สลับทุก 5 วินาที</option><option value="live">Power Meter จริง</option></select>
-<label for="profile">โปรไฟล์ Cycling Power</label>
+</head>
+<body>
+<header>VIRTUAL RIDE / BLE LAB V3</header>
+<h1>Apple Watch · Power &amp; CSC</h1>
+<p>เปรียบเทียบทีละโหมดใน Safari + beacio บน iPad/iPhone โดยเปิดหน้าจอค้างไว้ ปิด M5/ตัวส่งอื่นชั่วคราวตอนทดลอง ไม่แตะ Trainer หรือ HR</p>
+<label for="mode">แหล่งข้อมูล</label>
+<select id="mode"><option value="sim">จำลอง 150 / 200 W · สลับทุก 5 วินาที</option><option value="live">ไลฟ์ Power Meter จริง · Power-only (ไม่สร้างรอบล้อปลอม)</option></select>
+<label for="profile">เลือกโปรไฟล์จำลอง</label>
 <select id="profile">
-<option value="A">A · Power อย่างเดียว</option>
-<option value="B">B · Power + รอบขา</option>
-<option value="C" selected>C · M5Stack · Power + รอบขา + ล้อ</option>
+<option value="A">A · M5 Profile / UUID 128-bit (V2 C)</option>
+<option value="B">B · M5 Profile / UUID แบบสั้น</option>
+<option value="C">C · M5 Profile + CSC / UUID 128-bit</option>
+<option value="D">D · M5 Profile + CSC / UUID แบบสั้น</option>
+<option value="P">V2 · Power-only (เปรียบเทียบเดิม)</option>
+<option value="K">V2 · Power + Crank (เปรียบเทียบเดิม)</option>
 </select>
-<div id="details"></div>
-<small id="hint"></small>
+<div id="details"></div><small id="hint"></small>
 <section><b>POWER · 1818 / 2A63</b><output id="watts">— W</output>
 <button id="meter" hidden>เชื่อม Power Meter</button>
-<small id="packet"></small><small id="counts"></small><small id="delivery"></small></section>
-<button id="start">เริ่มส่ง Power</button> <button id="stop">หยุดและตัดมิเตอร์</button>
+<small id="packet" class="packet"></small><small id="counts"></small><small id="delivery"></small></section>
+<section id="csc" hidden><h2>CSC · 1816 / 2A5B</h2><div class="metric"><div><small>จำลองความเร็ว</small><b>30.0 km/h</b></div><div><small>จำลองรอบขา</small><b>90 rpm</b></div></div>
+<small id="cscPacket" class="packet"></small><small id="cscCounts"></small><small id="cscDelivery"></small>
+<small id="control" class="note">SC Control Point 2A55 · รอคำสั่งจากตัวรับ</small>
+<small class="warn">Lab probe: SDK รองรับ indicate แต่ต้องตรวจว่าลงทะเบียนและส่งได้จริงบน iOS ของคุณ ไม่ใช่การรับรอง Bluetooth profile</small></section>
+<div class="actions"><button id="start">เริ่มส่ง BLE</button><button id="stop">หยุดและตัดมิเตอร์</button><button id="copy">คัดลอก Log</button></div>
 <p id="status" role="status"></p>
-<small>หลังลงทะเบียนแล้ว หากจะเปลี่ยนโปรไฟล์ให้หยุดส่ง ปิดแท็บนี้ แล้วเปิดแท็บใหม่เพียงแท็บเดียว เพื่อเลี่ยงบริการซ้ำ</small>
-<small>เครื่องที่สมัครรับจะได้รับวัตต์ทุกวินาที ตรวจค่าบนเครื่องรับด้วยเสมอ หากขึ้น Connected แต่ผู้สมัครรับยังเป็น 0 ให้ลองเริ่ม Indoor Cycle แล้วตรวจอีกครั้ง ปิดแท็บเมื่อทดสอบเสร็จ</small>
+<section><h2>วิธีเปรียบเทียบผล</h2>
+<ol><li>เริ่ม A ก่อน (baseline เดียวกับ V2 C) แล้วเปิด Settings → Bluetooth/Health Devices บน Watch</li><li>บันทึกแยกกันว่าเห็นอุปกรณ์, Connect, มีเมนู Wheel Size หรือไม่ (ถ้ามี ตั้ง 2,105 มม.) และใน Indoor Cycle รับสลับ 150/200 W จริงหรือไม่</li><li>หยุดและปิดแท็บนี้ก่อนทดลอง B, C, D ทีละโหมด อย่าใช้ค่าจาก Scanner ที่ยังจับอยู่เป็นหลักฐานว่า Workout รับแล้ว</li></ol>
+<small>รูป UUID แบบสั้นกับแบบเต็มเป็น UUID เดียวกัน การทดลองนี้เปลี่ยนเฉพาะค่าที่ส่งให้ API; ไม่ยืนยันว่ารูปแบบ Advertising บนคลื่นวิทยุต่างกัน</small>
+<small>ตัวเปรียบเทียบจริงคือ M5Stack ในการตั้งค่าเดิม. อุปกรณ์ iOS อาจไม่ประกาศ Appearance / FTMS เหมือน M5</small>
+</section>
+<section><h2>Lab log</h2><small>เวลา/API registration/advertising, TX bytes และผลตอบกลับแยก service · ไม่เก็บข้อมูลไว้เมื่อปิดหน้า</small><pre id="log" aria-live="off"></pre></section>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
-const uuid=id=>'0000'+id+'-0000-1000-8000-00805f9b34fb';
-const serviceUuid=uuid('1818'),characteristicUuid=uuid('2a63');
-const mode=el('mode'),start=el('start'),stopButton=el('stop'),meter=el('meter');
-const profile=el('profile');
-const profiles={
-  A:{feature:0,flags:0,size:4,summary:'Power'},
-  B:{feature:8,flags:32,size:8,summary:'Power · 90 rpm'},
-  C:{feature:12,flags:48,size:14,summary:'Power · 90 rpm · 30 km/h'}
+const expanded=id=>'0000'+id+'-0000-1000-8000-00805f9b34fb';
+const norm=id=>{
+  if(typeof id==='number')return id.toString(16).padStart(4,'0');
+  const s=String(id??'').trim().toLowerCase();
+  if(/^0x[0-9a-f]{4}$/.test(s))return s.slice(2);
+  if(/^0000[0-9a-f]{4}-0000-1000-8000-00805f9b34fb$/.test(s))return s.slice(4,8);
+  if(/^0000[0-9a-f]{4}$/.test(s))return s.slice(4);
+  if(['6168','6166','10851','10843','10837'].includes(s)||/^\d{5}$/.test(s))return Number(s).toString(16).padStart(4,'0');
+  return s;
 };
+const CPS='1818',CPM='2a63',CSC='1816',CSCM='2a5b',SCCP='2a55';
+const mode=el('mode'),profile=el('profile'),start=el('start'),stopButton=el('stop'),meter=el('meter');
+const makeSpec=(short,csc,feature=12,flags=48,size=14)=>({short,csc,feature,flags,size});
+const profiles={A:makeSpec(false,false),B:makeSpec(true,false),C:makeSpec(false,true),D:makeSpec(true,true),P:makeSpec(false,false,0,0,4),K:makeSpec(false,false,8,32,8)};
 const wheelRps=30/3.6/2.105,crankRps=90/60;
-let selected='C',lastSim='C',sessionStart=0,elapsed=0;
-function describe(){
-  profile.value=selected;
-  const spec=profiles[selected];
-  el('details').textContent=(mode.value==='live'?'มิเตอร์จริง · ':'จำลอง · ')+spec.summary;
-  el('hint').textContent=(selected==='C'?'หาก Watch มีเมนูขนาดล้อ ให้ตั้ง 2,105 มม. · ':'')+
-    'Feature 0x'+spec.feature.toString(16).padStart(2,'0').toUpperCase()+' · '+spec.size+' bytes';
-  el('packet').textContent='';
+let selected='A',lastSim='A',wheelOffset=0;
+const spec=()=>profiles[mode.value==='live'?'P':selected];
+const idFor=(id,s=spec())=>s.short?id:expanded(id);
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(' ');
+function revolutionData(seconds) {
+  const wheel=Math.floor(Math.max(0,seconds)*wheelRps),crank=Math.floor(Math.max(0,seconds)*crankRps);
+  return {wheel,crank,wheelPowerTime:Math.floor(wheel*2048/wheelRps),wheelCscTime:Math.floor(wheel*1024/wheelRps),crankTime:Math.floor(crank*1024/crankRps)};
 }
-// Encode the last completed revolution, not the time of the notification.
-// The 16-bit BLE clocks roll over every 32 s (wheel) and 64 s (crank).
-function encodePower(watts,seconds){
-  const spec=profiles[selected],bytes=new Uint8Array(spec.size),dv=new DataView(bytes.buffer);
-  dv.setUint16(0,spec.flags,true);
-  dv.setInt16(2,watts,true);
-  if(spec.flags&16){
-    const wheel=Math.floor(seconds*wheelRps);
-    dv.setUint32(4,wheel,true);
-    dv.setUint16(8,Math.floor(wheel*2048/wheelRps),true);
-  }
-  if(spec.flags&32){
-    const crank=Math.floor(seconds*crankRps);
-    dv.setUint16(spec.size-4,crank,true);
-    dv.setUint16(spec.size-2,Math.floor(crank*1024/crankRps),true);
-  }
+function encodePower(watts,seconds,s=spec()){
+  const d=revolutionData(seconds),bytes=new Uint8Array(s.size),dv=new DataView(bytes.buffer);
+  dv.setUint16(0,s.flags,true);dv.setInt16(2,Math.max(-32768,Math.min(32767,Math.round(watts))),true);
+  if(s.flags&16){dv.setUint32(4,d.wheel,true);dv.setUint16(8,d.wheelPowerTime,true);}
+  if(s.flags&32){dv.setUint16(s.size-4,d.crank,true);dv.setUint16(s.size-2,d.crankTime,true);}
   return bytes;
 }
-const report=message=>el('status').textContent=message;
-let peripheral,registered=false,active=false,starting=false,stopping=false,connecting=false;
-let timer,generation=0,device,measurement,watts=null,updated=0,pending=false;
-let attempts=0,sent=0,count=null,delivery='';
+function encodeCSC(seconds,offset=wheelOffset){
+  const d=revolutionData(seconds),bytes=new Uint8Array(11),dv=new DataView(bytes.buffer);
+  dv.setUint8(0,3);dv.setUint32(1,d.wheel+offset,true);dv.setUint16(5,d.wheelCscTime,true);
+  dv.setUint16(7,d.crank,true);dv.setUint16(9,d.crankTime,true);return bytes;
+}
+function definitions(s){
+  const u=id=>idFor(id,s);
+  const result=[{uuid:u(CPS),characteristics:[
+    {uuid:u(CPM),properties:['notify']},
+    {uuid:u('2a65'),properties:['read'],value:Uint8Array.of(s.feature,0,0,0)},
+    {uuid:u('2a5d'),properties:['read'],value:Uint8Array.of(13)}
+  ]}];
+  if(s.csc)result.push({uuid:u(CSC),characteristics:[
+    {uuid:u(CSCM),properties:['notify']},
+    {uuid:u('2a5c'),properties:['read'],value:Uint8Array.of(3,0)},
+    {uuid:u('2a5d'),properties:['read'],value:Uint8Array.of(13)},
+    {uuid:u(SCCP),properties:['write','indicate'],permissions:['write']}
+  ]});
+  return result;
+}
+let peripheral,locked=false,active=false,starting=false,stopping=false,connecting=false,started=0,timer=null,generation=0;
+let device=null,measurement=null,watts=null,updated=0,pending=false,controlBusy=false;
+const counters={};
+function resetCounts(){for(const id of [CPM,CSCM,SCCP])counters[id]={attempts:0,sent:0,count:null,pending:0,delivery:''};}
+resetCounts();
+let events=[];
+function log(message){
+  const row=new Date().toISOString().slice(11,23)+' UTC · '+message;
+  events.push(row);if(events.length>220)events.shift();el('log').textContent=events.join('\n');el('log').scrollTop=el('log').scrollHeight;
+}
+const report=message=>{el('status').textContent=message;log(message);};
+function describe(){
+  const s=spec();profile.value=selected;
+  el('details').textContent=(mode.value==='live'?'มิเตอร์จริง / Power-only':selected+' · '+(s.flags===48?'150/200 W · 90 rpm · 30 km/h':s.flags===32?'150/200 W · 90 rpm':'150/200 W'))+(s.csc?' + CSC':'');
+  el('hint').textContent=(s.short?'UUID สั้น (เช่น 1818)':'UUID เต็ม 128-bit')+' · CP Feature 0x'+s.feature.toString(16).padStart(2,'0')+' · '+s.size+' bytes'+(s.csc?' · CSC 11 bytes':'');
+  el('csc').hidden=!s.csc;el('packet').textContent='';el('cscPacket').textContent='';
+}
+function countText(c){return 'ผู้สมัครรับ '+(c.count??'—')+' · เรียกส่ง '+c.attempts+' · BLE reported sent '+c.sent+' · คิว '+c.pending;}
 function render(){
-  mode.disabled=active||starting||connecting||stopping||!!peripheral?.advertising;
-  profile.disabled=mode.disabled||registered||mode.value==='live';
-  // Keep the registered Feature and the outgoing Measurement in sync.
-  mode.disabled=mode.disabled||(registered&&selected!=='A');
-  start.disabled=active||starting||connecting||stopping||!!peripheral?.advertising||(mode.value==='live'&&!measurement);
-  stopButton.disabled=stopping;
-  meter.hidden=mode.value!=='live';
-  meter.disabled=starting||stopping||connecting||!!device;
+  const busy=active||starting||connecting||stopping||!!peripheral?.advertising;
+  mode.disabled=busy||locked;profile.disabled=busy||locked||mode.value==='live';
+  start.disabled=busy||locked||(mode.value==='live'&&!measurement);stopButton.disabled=stopping;
+  meter.hidden=mode.value!=='live';meter.disabled=busy||locked||!!device;
   meter.textContent=device?'เชื่อมมิเตอร์แล้ว':'เชื่อม Power Meter';
   el('watts').textContent=(watts??'—')+' W';
-  el('counts').textContent='ผู้สมัครรับ '+(count??'—')+' · เรียกส่ง '+attempts+' · BLE รายงานว่าส่งแล้ว '+sent;
-  el('delivery').textContent=delivery;
+  el('counts').textContent=countText(counters[CPM]);el('delivery').textContent=counters[CPM].delivery;
+  el('cscCounts').textContent=countText(counters[CSCM]);el('cscDelivery').textContent=counters[CSCM].delivery;
 }
+const seconds=()=>Math.max(0,(performance.now()-started)/1000);
 function receive(event){
   const data=event.target.value;
-  if(event.target!==measurement||data.byteLength<4)return;
-  watts=data.getInt16(2,true);
-  updated=Date.now();
-  render();
+  if(event.target!==measurement||!data||data.byteLength<4)return;
+  watts=data.getInt16(2,true);updated=Date.now();render();
 }
 function disconnect(){
-  measurement?.removeEventListener('characteristicvaluechanged',receive);
-  device?.removeEventListener('gattserverdisconnected',lost);
-  device?.gatt.disconnect();
+  measurement?.removeEventListener('characteristicvaluechanged',receive);device?.removeEventListener('gattserverdisconnected',lost);
+  try{device?.gatt.disconnect();}catch{}
   device=measurement=null;watts=null;updated=0;
 }
-function lost(){
-  disconnect();report('มิเตอร์หลุด · หยุดส่งค่าจนกว่าจะเชื่อมใหม่');render();
-}
+function lost(){disconnect();if(active)void halt('มิเตอร์หลุด · หยุดส่ง · เปิดแท็บใหม่ก่อนเชื่อมใหม่');else{report('มิเตอร์หลุด');render();}}
 meter.onclick=async()=>{
-  if(connecting||starting||stopping||device)return;
-  connecting=true;render();
-  const token=generation;
+  if(connecting||starting||stopping||device||locked)return;
+  connecting=true;render();const token=generation;
   try{
+    const serviceUuid=expanded(CPS),characteristicUuid=expanded(CPM);
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[serviceUuid]}]});
     if(token!==generation)return;
-    if(/^VRide Test/.test(dev.name||''))throw Error('เลือกมิเตอร์จริง');
-    device=dev;
-    dev.addEventListener('gattserverdisconnected',lost);
+    if(/^VRide Test/i.test(dev.name||''))throw Error('เลือกมิเตอร์จริง');
+    device=dev;dev.addEventListener('gattserverdisconnected',lost);
     const server=await dev.gatt.connect();
-    if(token!==generation||dev!==device){server.disconnect();return}
-    const service=await server.getPrimaryService(serviceUuid);
-    const ch=await service.getCharacteristic(characteristicUuid);
+    if(token!==generation||dev!==device){server.disconnect();return;}
+    const service=await server.getPrimaryService(serviceUuid),ch=await service.getCharacteristic(characteristicUuid);
     if(token!==generation||dev!==device)return;
-    measurement=ch;
-    ch.addEventListener('characteristicvaluechanged',receive);
-    await ch.startNotifications();
-    if(token===generation&&measurement===ch)report(active?'กำลังประกาศ Power':'เชื่อมแล้ว · กดเริ่มส่ง Power');
-  }catch(error){if(token===generation){disconnect();report(error.message)}}
-  finally{connecting=false;render()}
+    measurement=ch;ch.addEventListener('characteristicvaluechanged',receive);await ch.startNotifications();
+    if(token===generation&&measurement===ch)report('เชื่อมมิเตอร์แล้ว · กดเริ่มส่ง Power');
+  }catch(e){if(token===generation){disconnect();report(String(e.message??e));}}
+  finally{connecting=false;render();}
 };
 function subscribers({detail}){
-  const id=String(detail?.characteristicUuid??'').toLowerCase().replace(/^0x/,'');
-  if(id&&![characteristicUuid,'2a63',String(0x2a63)].includes(id))return;
-  if(Number.isSafeInteger(detail?.subscriberCount))count=detail.subscriberCount;
-  else if(typeof detail?.subscribed==='boolean')count=Number(detail.subscribed);
-  render();
+  const id=norm(detail?.characteristicUuid),service=norm(detail?.serviceUuid),c=counters[id];
+  if(!c||(service&&service!==(id===CPM?CPS:CSC)))return;
+  if(Number.isSafeInteger(detail?.subscriberCount))c.count=detail.subscriberCount;
+  else if(typeof detail?.subscribed==='boolean'&&c.count===null)c.count=Number(detail.subscribed);
+  if(c.count===0)c.pending=0;
+  log('SUB '+id+' count='+ (c.count??'unknown'));render();
+}
+function ready({detail}){
+  const id=norm(detail?.characteristicUuid),service=norm(detail?.serviceUuid),c=counters[id];
+  if(!c||(service&&service!==(id===CPM?CPS:CSC)))return;
+  c.pending=Number.isSafeInteger(detail?.pendingCount)?Math.max(0,detail.pendingCount):0;render();
 }
 function advertisingChanged(){
-  if(active&&!peripheral.advertising)halt('BLE หยุดประกาศ · ตรวจ Bluetooth แล้วเริ่มใหม่');
-  else render();
+  if(active&&!peripheral.advertising)void halt('BLE หยุดประกาศ · เปิดแท็บใหม่แล้วเริ่มอีกครั้ง');else render();
 }
-async function tick(token,from){
-  if(token!==generation||!active)return;
-  const now=Date.now();
-  if(mode.value==='sim')watts=[150,200][Math.floor((now-from)/5000)%2];
-  else if(now-updated>3000)watts=null;
-  if(watts==null){delivery='รอข้อมูลสดจากมิเตอร์';render();return}
-  if(pending)return;
-  const value=encodePower(watts,Math.max(0,elapsed+performance.now()-sessionStart)/1000);
-  el('packet').textContent='TX · '+Array.from(value,b=>b.toString(16).padStart(2,'0')).join(' ');
-  // The subscription event can be missed. Also check the native send result.
-  pending=true;attempts++;render();
+async function sendValue(service,id,value,token,force=false){
+  if(token!==generation||!active)return null;
+  const c=counters[id];
+  if(c.pending>0&&!force){c.delivery='รอคิวเก่า · ไม่เพิ่ม packet';return null;}
+  c.attempts++;
   try{
-    const result=await peripheral.send({serviceUuid,characteristicUuid,value});
-    if(token!==generation)return;
-    if(Number.isSafeInteger(result?.subscriberCount))count=result.subscriberCount;
-    if(result?.accepted===false)delivery='beacio ไม่รับคำขอส่ง · ตรวจการสมัครรับ';
-    else if(result?.sent===true){sent++;delivery='ส่งเข้า BLE แล้ว · ตรวจวัตต์บนเครื่องรับ'}
-    else if(count===0)delivery='ยังไม่มีผู้สมัครรับค่า Power';
-    else if(result?.queued)delivery='รอส่งในคิว BLE';
-    else delivery='ยังไม่ยืนยันการส่ง';
-  }catch(e){if(token===generation)delivery='ส่ง Power ไม่สำเร็จ · '+e.message}
-  finally{if(token===generation){pending=false;render()}}
+    const result=await peripheral.send({serviceUuid:idFor(service),characteristicUuid:idFor(id),value});
+    if(token!==generation||!active)return null;
+    if(Number.isSafeInteger(result?.subscriberCount))c.count=result.subscriberCount;
+    if(Number.isSafeInteger(result?.pendingCount))c.pending=Math.max(0,result.pendingCount);
+    else if(result?.queued)c.pending=1;
+    if(result?.accepted===false)c.delivery='API ปฏิเสธการส่ง';
+    else if(result?.sent===true){c.sent++;c.delivery='BLE reported sent · ต้องตรวจที่เครื่องรับ';}
+    else if(result?.queued)c.delivery='รอคิว BLE';
+    else if(c.count===0)c.delivery='ยังไม่มีผู้สมัครรับ';
+    else c.delivery='API ยังไม่ยืนยันการส่ง';
+    log(id+' TX '+hex(value)+' | '+c.delivery+' | subs '+(c.count??'—'));
+    return result;
+  }catch(e){if(token===generation){c.delivery='ส่งไม่ได้ · '+String(e.message??e);log(id+' '+c.delivery);}return null;}
 }
-async function halt(message='หยุดส่งแล้ว · ปิดแท็บเพื่อยุติบริการทั้งหมด'){
+async function tick(token){
+  if(token!==generation||!active||pending||controlBusy)return;
+  if(mode.value==='sim')watts=[150,200][Math.floor((seconds())/5)%2];
+  else if(Date.now()-updated>3000)watts=null;
+  if(watts==null){counters[CPM].delivery='รอข้อมูลสดจากมิเตอร์ · ไม่ส่งค่าค้าง';render();return;}
+  pending=true;
+  const t=seconds(),s=spec(),value=encodePower(watts,t,s);
+  el('packet').textContent='TX · '+hex(value);
+  try{
+    await sendValue(CPS,CPM,value,token);
+    if(token!==generation||!active)return;
+    if(s.csc&&!controlBusy){const c=encodeCSC(t);el('cscPacket').textContent='TX · '+hex(c);await sendValue(CSC,CSCM,c,token);}
+  }finally{if(token===generation){pending=false;render();}}
+}
+function bytesFrom(value){
+  if(ArrayBuffer.isView(value))return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+  if(value instanceof ArrayBuffer)return new Uint8Array(value);
+  if(Array.isArray(value)&&value.every(x=>Number.isInteger(x)&&x>=0&&x<=255))return Uint8Array.from(value);
+  return null;
+}
+// Controlled synthetic CSC probe; this never writes to a bicycle or trainer.
+// Set Cumulative Value updates CSC wheel count only; CPS baseline stays constant.
+async function controlWrite({detail}){
+  if(!active||!spec().csc||norm(detail?.serviceUuid)!==CSC||norm(detail?.characteristicUuid)!==SCCP)return;
+  const data=bytesFrom(detail?.value);
+  if(!data||!data.length||detail?.decodeError||((detail.offset??0)!==0)||detail.withoutResponse){log('SC CP rejected malformed/offset/write-without-response');return;}
+  if(controlBusy||counters[SCCP].pending>0){log('SC CP busy or prior indication queued · no new command');return;}
+  if(counters[SCCP].count===0||counters[SCCP].count>1){log('SC CP needs one subscribed central · no change');return;}
+  const token=generation,op=data[0]??0;
+  let status=op===1?(data.length===5?1:3):2,target=null;
+  if(status===1)target=new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(1,true);
+  controlBusy=true;
+  try{
+    const result=await sendValue(CSC,SCCP,Uint8Array.of(0x10,op,status),token);
+    if(token!==generation||!active)return;
+    if(status===1&&result?.accepted!==false&&(result?.sent===true||(result?.queued&&result?.subscriberCount===1))){
+      wheelOffset=target-revolutionData(seconds()).wheel;
+      el('control').textContent='Set Cumulative Value → '+target+' · '+(result.sent?'API reported indicated':'indication queued');
+    }else{el('control').textContent='SC CP response '+status+' · '+(result?.sent?'API reported indicated':result?.queued?'queued':'ไม่ยืนยันการส่ง')+' · ไม่แก้ค่ารอบ';}
+  }finally{if(token===generation){controlBusy=false;render();}}
+}
+async function halt(message='หยุดส่งแล้ว · ปิดแท็บเพื่อ reset GATT ก่อนเปลี่ยนโหมด'){
   if(stopping)return;
-  if(active)elapsed+=performance.now()-sessionStart;
-  stopping=true;generation++;clearInterval(timer);
-  pending=active=false;
-  disconnect();delivery='';render();
+  stopping=true;generation++;clearInterval(timer);timer=null;pending=controlBusy=active=false;
+  disconnect();render();
   const p=peripheral||window.beacioIOS?.peripheral;
   try{
     if(p?.advertising)await p.stopAdvertising();
     report(p?.advertising?'ยังประกาศอยู่ · ปิดแท็บเพื่อหยุด':message);
-  }catch(e){report(e.message+' · ปิดแท็บเพื่อหยุด')}
-  finally{stopping=false;render()}
+  }catch(e){report(String(e.message??e)+' · ปิดแท็บเพื่อหยุด');}
+  finally{stopping=false;render();}
 }
 start.onclick=async()=>{
-  if(start.disabled||active||starting||stopping||connecting)return;
+  if(start.disabled||active||starting||stopping||connecting||locked)return;
   const p=window.beacioIOS?.peripheral;
-  if(!p?.addService||!p?.advertise||!p?.send||!p?.stopAdvertising||!p?.addEventListener)return report('เปิด Safari และอนุญาตส่วนขยาย beacio สำหรับเว็บไซต์นี้');
-  if(p.advertising)return report('มีการประกาศอยู่แล้ว · กดหยุดก่อน');
-  const token=++generation;
-  starting=true;attempts=sent=0;delivery='';render();
-  let stage='เพิ่ม Power';
+  if(!p?.addService||!p?.advertise||!p?.send||!p?.stopAdvertising||!p?.addEventListener){report('เปิด Safari และอนุญาต beacio สำหรับเว็บไซต์นี้');return;}
+  if(p.advertising){report('มีการประกาศอยู่แล้ว · กดหยุดก่อนแล้วปิดแท็บเดิม');return;}
+  const token=++generation,s=spec();
+  starting=true;locked=true;resetCounts();wheelOffset=0;render();
+  let stage='Register';
   try{
-    if(peripheral!==p){
-      peripheral?.removeEventListener('subscriptionchange',subscribers);
-      peripheral?.removeEventListener('advertisingstatechange',advertisingChanged);
-      peripheral=p;registered=false;count=null;
-      p.addEventListener('subscriptionchange',subscribers);
-      p.addEventListener('advertisingstatechange',advertisingChanged);
-    }
-    if(!registered){
-      await p.addService({uuid:serviceUuid,characteristics:[
-        {uuid:characteristicUuid,properties:['notify']},
-        {uuid:uuid('2a65'),properties:['read'],value:Uint8Array.of(profiles[selected].feature,0,0,0)},
-        {uuid:uuid('2a5d'),properties:['read'],value:Uint8Array.of(13)}
-      ]});
-      registered=true;elapsed=0;
+    peripheral=p;
+    p.addEventListener('subscriptionchange',subscribers);
+    p.addEventListener('notificationready',ready);
+    p.addEventListener('advertisingstatechange',advertisingChanged);
+    p.addEventListener('writerequest',controlWrite);
+    for(const def of definitions(s)){
+      stage='Register '+def.uuid;log(stage+' requested');
+      const result=await p.addService(def);
       if(token!==generation)return;
+      log(stage+' OK'+(result?.serviceUuid?' → '+result.serviceUuid:' · native service record unavailable'));
+      if(norm(def.uuid)===CSC){
+        const record=result?.characteristics?.find(ch=>norm(ch.characteristicUuid??ch.uuid)===SCCP);
+        if(Array.isArray(result?.characteristics)&&(!record||!record.properties?.includes('indicate')||!record.properties?.includes('write')))throw Error('CSC control point write/indicate not confirmed by native record');
+        el('control').textContent=record?'SC CP registered: '+record.properties.join(', ')+' · ยังไม่ยืนยัน indication ที่ตัวรับ':'SC CP requested; native indication support unverified';
+        log(el('control').textContent);
+      }
     }
-    stage='ประกาศ Power';
-    await p.advertise({localName:'VRide Test',serviceUUIDs:[serviceUuid],connectable:true});
-    if(token!==generation){
-      if(p.advertising&&!stopping)await p.stopAdvertising();
-      return;
-    }
+    stage='Advertise';
+    const serviceUUIDs=definitions(s).map(def=>def.uuid);
+    log('Advertise requested '+serviceUUIDs.join(', '));
+    await p.advertise({localName:'VRide Test',serviceUUIDs,connectable:true});
+    if(token!==generation){if(p.advertising&&!stopping)await p.stopAdvertising();return;}
     if(!p.advertising)throw Error('ยังไม่พบสถานะ advertising');
-    sessionStart=performance.now();active=true;report('กำลังประกาศ Cycling Power · '+selected+' · 1 Hz');
-    const from=Date.now();
-    timer=setInterval(()=>tick(token,from),1000);
-    tick(token,from);
+    started=performance.now();active=true;report('กำลังประกาศ '+(mode.value==='sim'?selected:'Live Power')+' · 1 Hz · ทดสอบที่เครื่องรับ');
+    timer=setInterval(()=>tick(token),1000);void tick(token);
   }catch(e){
     if(token!==generation)return;
-    const message=String(e?.message??e);
-    if(message.toLowerCase().includes('service '+serviceUuid+' is already registered')){
-      report('Power ลงทะเบียนใน beacio อยู่แล้ว · ปิดแท็บ BLE Test เดิม แล้วเปิด Safari แท็บใหม่');return;
-    }
-    report(stage+' · '+(e?.name||'Error')+' · '+message+(e?.name==='NotSupportedError'?' · ตรวจ Website Pass':''));
-  }finally{starting=false;render()}
+    try{if(p.advertising)await p.stopAdvertising();}catch{}
+    report(stage+' · '+String(e?.name??'Error')+' · '+String(e.message??e)+' · ปิดแท็บแล้วลองโหมดอื่น'+(e?.name==='NotSupportedError'?' / ตรวจ Website Pass':''));
+  }finally{starting=false;render();}
 };
 stopButton.onclick=()=>halt();
-profile.onchange=()=>{
-  if(profile.disabled||!profiles[profile.value]){profile.value=selected;return}
-  selected=lastSim=profile.value;describe();render();
-};
-mode.onchange=()=>{
-  generation++;disconnect();report('');delivery='';attempts=sent=0;
-  selected=mode.value==='live'||registered?'A':lastSim;
-  describe();render();
-};
-window.addEventListener('pagehide',()=>{if(active||starting||connecting||device)halt()});
+profile.onchange=()=>{if(profile.disabled||!profiles[profile.value]){profile.value=selected;return;}selected=lastSim=profile.value;describe();render();};
+mode.onchange=()=>{if(mode.disabled)return;generation++;disconnect();selected=mode.value==='live'?'P':lastSim;resetCounts();describe();render();};
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(events.join('\n'));el('copy').textContent='คัดลอกแล้ว';}catch{el('copy').textContent='เลือก Log เพื่อคัดลอกเอง';}};
+window.addEventListener('pagehide',()=>{if(active||starting||connecting||device)void halt();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)void halt('หน้าไม่ได้อยู่ foreground · หยุดส่ง');});
 mode.value='sim';describe();render();
 </script>
-</html>
+</body></html>
