@@ -2,7 +2,7 @@
 <html lang="th">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Virtual Ride · Cycling Power</title>
+<title>Virtual Ride · BLE Lab V2</title>
 <style>
 body{background:#10151b;color:#f4f8fb;font:16px/1.55 system-ui;margin:5vh auto;padding:0 18px;max-width:560px}
 header,small{color:#a5bbc9}header{letter-spacing:2px;font-size:13px}h1{font-size:27px;margin:6px 0}
@@ -11,16 +11,31 @@ button,select{font:inherit;background:#304251;color:inherit;border:0;border-radi
 button:disabled,select:disabled{opacity:.48}#start{background:#81edc3;color:#082a21;font-weight:700}
 #stop{color:#ffb09d}output{display:block;font:bold 34px system-ui;color:#81edc3}
 #status{overflow-wrap:anywhere}small{display:block;margin:5px 0}
+select{width:100%;margin:4px 0 12px;box-sizing:border-box}
+label{display:block;color:#a5bbc9;font-size:14px}
+#details{color:#81edc3;font-weight:600}
+#packet{overflow-wrap:anywhere;font:12px/1.6 monospace}
+section{border:1px solid #304251}
 </style>
-<header>VIRTUAL RIDE / BLE LAB</header>
+<header>VIRTUAL RIDE / BLE LAB V2</header>
 <h1>Cycling Power</h1>
 <p>เปิด Safari + beacio ค้างไว้บน iPad หรือ iPhone แล้วเชื่อมต่อจาก Health Devices บน Apple Watch หรือจาก MyWhoosh ชื่อที่พบอาจเป็นชื่อเครื่อง</p>
+<label for="mode">แหล่งวัตต์</label>
 <select id="mode" aria-label="แหล่งกำลัง"><option value="sim">จำลอง 150 / 200 W · สลับทุก 5 วินาที</option><option value="live">Power Meter จริง</option></select>
+<label for="profile">โปรไฟล์ Cycling Power</label>
+<select id="profile">
+<option value="A">A · Power อย่างเดียว</option>
+<option value="B">B · Power + รอบขา</option>
+<option value="C" selected>C · M5Stack · Power + รอบขา + ล้อ</option>
+</select>
+<div id="details"></div>
+<small id="hint"></small>
 <section><b>POWER · 1818 / 2A63</b><output id="watts">— W</output>
 <button id="meter" hidden>เชื่อม Power Meter</button>
-<small id="counts"></small><small id="delivery"></small></section>
+<small id="packet"></small><small id="counts"></small><small id="delivery"></small></section>
 <button id="start">เริ่มส่ง Power</button> <button id="stop">หยุดและตัดมิเตอร์</button>
 <p id="status" role="status"></p>
+<small>หลังลงทะเบียนแล้ว หากจะเปลี่ยนโปรไฟล์ให้หยุดส่ง ปิดแท็บนี้ แล้วเปิดแท็บใหม่เพียงแท็บเดียว เพื่อเลี่ยงบริการซ้ำ</small>
 <small>เครื่องที่สมัครรับจะได้รับวัตต์ทุกวินาที ตรวจค่าบนเครื่องรับด้วยเสมอ หากขึ้น Connected แต่ผู้สมัครรับยังเป็น 0 ให้ลองเริ่ม Indoor Cycle แล้วตรวจอีกครั้ง ปิดแท็บเมื่อทดสอบเสร็จ</small>
 <script>
 'use strict';
@@ -28,13 +43,50 @@ const el=id=>document.getElementById(id);
 const uuid=id=>'0000'+id+'-0000-1000-8000-00805f9b34fb';
 const serviceUuid=uuid('1818'),characteristicUuid=uuid('2a63');
 const mode=el('mode'),start=el('start'),stopButton=el('stop'),meter=el('meter');
+const profile=el('profile');
+const profiles={
+  A:{feature:0,flags:0,size:4,summary:'Power'},
+  B:{feature:8,flags:32,size:8,summary:'Power · 90 rpm'},
+  C:{feature:12,flags:48,size:14,summary:'Power · 90 rpm · 30 km/h'}
+};
+const wheelRps=30/3.6/2.105,crankRps=90/60;
+let selected='C',lastSim='C',sessionStart=0,elapsed=0;
+function describe(){
+  profile.value=selected;
+  const spec=profiles[selected];
+  el('details').textContent=(mode.value==='live'?'มิเตอร์จริง · ':'จำลอง · ')+spec.summary;
+  el('hint').textContent=(selected==='C'?'หาก Watch มีเมนูขนาดล้อ ให้ตั้ง 2,105 มม. · ':'')+
+    'Feature 0x'+spec.feature.toString(16).padStart(2,'0').toUpperCase()+' · '+spec.size+' bytes';
+  el('packet').textContent='';
+}
+// Encode the last completed revolution, not the time of the notification.
+// The 16-bit BLE clocks roll over every 32 s (wheel) and 64 s (crank).
+function encodePower(watts,seconds){
+  const spec=profiles[selected],bytes=new Uint8Array(spec.size),dv=new DataView(bytes.buffer);
+  dv.setUint16(0,spec.flags,true);
+  dv.setInt16(2,watts,true);
+  if(spec.flags&16){
+    const wheel=Math.floor(seconds*wheelRps);
+    dv.setUint32(4,wheel,true);
+    dv.setUint16(8,Math.floor(wheel*2048/wheelRps),true);
+  }
+  if(spec.flags&32){
+    const crank=Math.floor(seconds*crankRps);
+    dv.setUint16(spec.size-4,crank,true);
+    dv.setUint16(spec.size-2,Math.floor(crank*1024/crankRps),true);
+  }
+  return bytes;
+}
 const report=message=>el('status').textContent=message;
 let peripheral,registered=false,active=false,starting=false,stopping=false,connecting=false;
 let timer,generation=0,device,measurement,watts=null,updated=0,pending=false;
 let attempts=0,sent=0,count=null,delivery='';
 function render(){
   mode.disabled=active||starting||connecting||stopping||!!peripheral?.advertising;
-  start.disabled=mode.disabled||(mode.value==='live'&&!measurement);
+  profile.disabled=mode.disabled||registered||mode.value==='live';
+  // Keep the registered Feature and the outgoing Measurement in sync.
+  mode.disabled=mode.disabled||(registered&&selected!=='A');
+  start.disabled=active||starting||connecting||stopping||!!peripheral?.advertising||(mode.value==='live'&&!measurement);
   stopButton.disabled=stopping;
   meter.hidden=mode.value!=='live';
   meter.disabled=starting||stopping||connecting||!!device;
@@ -99,9 +151,8 @@ async function tick(token,from){
   else if(now-updated>3000)watts=null;
   if(watts==null){delivery='รอข้อมูลสดจากมิเตอร์';render();return}
   if(pending)return;
-  // Flags 0: only the mandatory signed, little-endian instantaneous power.
-  const value=new Uint8Array(4);
-  new DataView(value.buffer).setInt16(2,watts,true);
+  const value=encodePower(watts,Math.max(0,elapsed+performance.now()-sessionStart)/1000);
+  el('packet').textContent='TX · '+Array.from(value,b=>b.toString(16).padStart(2,'0')).join(' ');
   // The subscription event can be missed. Also check the native send result.
   pending=true;attempts++;render();
   try{
@@ -118,6 +169,7 @@ async function tick(token,from){
 }
 async function halt(message='หยุดส่งแล้ว · ปิดแท็บเพื่อยุติบริการทั้งหมด'){
   if(stopping)return;
+  if(active)elapsed+=performance.now()-sessionStart;
   stopping=true;generation++;clearInterval(timer);
   pending=active=false;
   disconnect();delivery='';render();
@@ -147,10 +199,10 @@ start.onclick=async()=>{
     if(!registered){
       await p.addService({uuid:serviceUuid,characteristics:[
         {uuid:characteristicUuid,properties:['notify']},
-        {uuid:uuid('2a65'),properties:['read'],value:new Uint8Array(4)},
+        {uuid:uuid('2a65'),properties:['read'],value:Uint8Array.of(profiles[selected].feature,0,0,0)},
         {uuid:uuid('2a5d'),properties:['read'],value:Uint8Array.of(13)}
       ]});
-      registered=true;
+      registered=true;elapsed=0;
       if(token!==generation)return;
     }
     stage='ประกาศ Power';
@@ -160,7 +212,7 @@ start.onclick=async()=>{
       return;
     }
     if(!p.advertising)throw Error('ยังไม่พบสถานะ advertising');
-    active=true;report('กำลังประกาศ Cycling Power · 1 Hz');
+    sessionStart=performance.now();active=true;report('กำลังประกาศ Cycling Power · '+selected+' · 1 Hz');
     const from=Date.now();
     timer=setInterval(()=>tick(token,from),1000);
     tick(token,from);
@@ -174,8 +226,16 @@ start.onclick=async()=>{
   }finally{starting=false;render()}
 };
 stopButton.onclick=()=>halt();
-mode.onchange=()=>{generation++;disconnect();report('');delivery='';attempts=sent=0;render()};
+profile.onchange=()=>{
+  if(profile.disabled||!profiles[profile.value]){profile.value=selected;return}
+  selected=lastSim=profile.value;describe();render();
+};
+mode.onchange=()=>{
+  generation++;disconnect();report('');delivery='';attempts=sent=0;
+  selected=mode.value==='live'||registered?'A':lastSim;
+  describe();render();
+};
 window.addEventListener('pagehide',()=>{if(active||starting||connecting||device)halt()});
-render();
+mode.value='sim';describe();render();
 </script>
 </html>

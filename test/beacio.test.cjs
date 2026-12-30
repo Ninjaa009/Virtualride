@@ -14,13 +14,14 @@ function page(){
     async advertise(options){ads.push(options);this.advertising=true}
   };
   vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],{
-    window:{beacioIOS:{peripheral},addEventListener(){}},document:{getElementById:element},Date:{now:()=>now},
+    window:{beacioIOS:{peripheral},addEventListener(){}},document:{getElementById:element},Date:{now:()=>now},performance:{now:()=>now},
     setInterval(fn,ms){assert.equal(ms,1000);tick=fn},clearInterval(){},navigator:{bluetooth:{requestDevice:async()=>peripheral.dev}}
   });
   return {nodes,calls,ads,packets,listeners,peripheral,step:async ms=>{now+=ms;await tick()}};
 }
 test('one Cycling Power service, no optional metrics, 150/200 W little endian',async()=>{
   const {nodes,calls,ads,packets,step}=page();
+  nodes.profile.value='A';nodes.profile.onchange();
   await nodes.start.click();await new Promise(setImmediate);
   assert.equal(calls.length,1);
   assert.equal(calls[0].uuid,'00001818-0000-1000-8000-00805f9b34fb');
@@ -66,4 +67,45 @@ test('duplicate service is not reused across unknown sessions',async()=>{
   await nodes.start.click();await new Promise(setImmediate);
   assert.match(nodes.status.textContent,/Power ลงทะเบียน/);
   assert.equal(ads.length,0);
+});
+const VR=require('../core.js');
+const view=packet=>new DataView(packet.value.buffer);
+test('C defaults to M5 wheel + crank with independent timestamps and rollover',async()=>{
+  const {nodes,calls,packets,step}=page();
+  assert.equal(nodes.profile.value,'C');
+  await nodes.start.click();await new Promise(setImmediate);
+  assert.equal(nodes.start.disabled,true);
+  assert.equal(calls[0].characteristics[1].value[0],12);
+  assert.equal(calls[0].characteristics[2].value[0],13);
+  assert.equal(packets[0].value.length,14);
+  assert.equal(view(packets[0]).getUint16(0,true),48);
+  let last=view(packets[0]);
+  for(const ms of [1000,1000,5000,24000,2000,29000,1000,2000]){
+    await step(ms);
+    const next=view(packets.at(-1));
+    const wheels=next.getUint32(4,true)-last.getUint32(4,true);
+    const ticks=(next.getUint16(8,true)-last.getUint16(8,true))&65535;
+    assert.ok(Math.abs(wheels*2.105*2048*3.6/ticks-30)<0.05);
+    const a=VR.parseCPM(last),b=VR.parseCPM(next);
+    assert.ok(Math.abs((b.crank-a.crank)*60*1024/((b.crankT-a.crankT)&65535)-90)<0.15);
+    last=next;
+  }
+  await nodes.stop.click();
+  assert.equal(nodes.profile.disabled,true);
+  assert.equal(nodes.mode.disabled,true);
+  await step(12000);
+  await nodes.start.click();await new Promise(setImmediate);
+  assert.equal(calls.length,1);
+  assert.equal(view(packets.at(-1)).getUint32(4,true),last.getUint32(4,true));
+});
+test('B advertises crank only and wraps cumulative crank count',async()=>{
+  const {nodes,calls,packets,step}=page();
+  nodes.profile.value='B';nodes.profile.onchange();
+  await nodes.start.click();await new Promise(setImmediate);
+  assert.equal(calls[0].characteristics[1].value[0],8);
+  await step(43692000);
+  const v=view(packets.at(-1));
+  assert.equal(v.byteLength,8);
+  assert.equal(v.getUint16(0,true),32);
+  assert.equal(VR.parseCPM(v).crank,2);
 });
