@@ -291,6 +291,7 @@ $('cClimate').addEventListener('click',async()=>{
   if(noBT())return;
   const button=$('cClimate'), status=$('devClimate');
   button.disabled=true;
+  let stage='picker';
   try{
     const serviceId=U(0x181a);
     const dev=isM5(st.tDev)&&st.tDev.gatt.connected ? st.tDev :
@@ -298,14 +299,20 @@ $('cClimate').addEventListener('click',async()=>{
     if(climateSession)climateSession();
     st.room={};
     const listeners=[];
+    let watchdog;
     function cleanup(){
+      clearInterval(watchdog);
       for(const [target,event,fn] of listeners)target.removeEventListener(event,fn);
       st.room={}; climateSession=null; status.textContent='ยังไม่ได้เชื่อมต่อ';
     }
     function listen(target,event,fn){target.addEventListener(event,fn);listeners.push([target,event,fn]);}
     climateSession=cleanup;
     listen(dev,'gattserverdisconnected',cleanup);
-    const service=await (await dev.gatt.connect()).getPrimaryService(serviceId);
+    stage='connect';
+    const gatt=await dev.gatt.connect();
+    stage='service';
+    const service=await gatt.getPrimaryService(serviceId);
+    stage='notify';
     for(const [key,id] of [['temp',0x2a6e],['rh',0x2a6f]]){
       const ch=await service.getCharacteristic(U(id));
       listen(ch,'characteristicvaluechanged',()=>{
@@ -316,11 +323,17 @@ $('cClimate').addEventListener('click',async()=>{
       });
       await ch.startNotifications();
     }
-    status.textContent='เชื่อมต่อแล้ว · รอ SHT';
+    status.textContent='BLE เชื่อมแล้ว · รอค่าจาก SHT';
+    watchdog=setInterval(()=>{
+      if(VR.roomValue(st.room,'temp',Date.now())==null || VR.roomValue(st.room,'rh',Date.now())==null)
+        status.textContent='BLE เชื่อมแล้ว แต่ยังไม่ได้ค่า · ตรวจ SHT45 ในหน้าตั้งค่า M5';
+    },15000);
   }catch(e){
-    if(e.name!=='NotFoundError'||climateSession){
+    if(stage!=='picker'||e.name!=='NotFoundError'){
       if(climateSession)climateSession();
-      status.textContent='อ่าน SHT ไม่ได้ · ตรวจเฟิร์มแวร์ M5 และสาย Grove';
+      status.textContent=stage==='service' && e.name==='NotFoundError'
+        ? 'M5 ไม่มีบริการวัดห้อง · แฟลชเฟิร์มแวร์ 1.5 แล้วเลือก M5 ใหม่'
+        : 'BLE '+stage+' · '+e.name+' · '+e.message;
     }
   }finally{button.disabled=false;}
 });

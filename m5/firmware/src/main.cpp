@@ -17,7 +17,7 @@
 #include "climate.h"
 static ClimateSensor climate;
 static NimBLECharacteristic *airTemp, *airHumidity;
-#define VERSION "1.4"
+#define VERSION "1.5"
 #define LED_PIN 27
 #define BTN_PIN 39
 #define NAME "VRide M5"
@@ -447,8 +447,13 @@ void loop() {
   static bool btnWas = false, held = false;
   uint32_t now = millis();
 
+  static int16_t lastTemp;
+  static uint16_t lastHumidity;
+  static bool hasClimate = false;
+  static uint32_t climateAt;
   int16_t t; uint16_t rh;
   if (climate.sample(now, t, rh)) {
+    lastTemp = t; lastHumidity = rh; climateAt = now; hasClimate = true;
     airTemp->setValue((const uint8_t *)&t, 2); airTemp->notify();
     airHumidity->setValue((const uint8_t *)&rh, 2); airHumidity->notify();
   }
@@ -497,11 +502,14 @@ void loop() {
     stat_->notify();
     if (pages.count() || (int32_t)(serialUntil - now) > 0) {
       Target t = getTarget();
-      char j[340];
-      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d,\"q\":[%.4g,%.4g,%.4g,%.4g],\"y\":%d,\"m\":%d,\"mv\":%d}",
+      char climateJson[64] = "null";
+      if (hasClimate && now - climateAt < 15000)
+        snprintf(climateJson, sizeof climateJson, "[%d,%u]", (int)lastTemp, (unsigned)lastHumidity);
+      char j[430];
+      snprintf(j, sizeof j, "{\"v\":\"" VERSION "\",\"s\":\"%s\",\"p\":%d,\"c\":%d,\"k\":%.1f,\"w\":%d,\"t\":%d,\"tn\":\"%s\",\"ta\":\"%s\",\"e\":%d,\"a\":%d,\"q\":[%.4g,%.4g,%.4g,%.4g],\"y\":%d,\"m\":%d,\"mv\":%d,\"room\":%s}",
                testing ? "test" : own ? "trainer" : "none", r.power, r.cad, r.speed / 100.0, w, (int)link_, t.name.c_str(), t.addr.c_str(),
                (int)hasControl, (int)(ctlConn != NONE), speed.set[0], speed.set[1], speed.set[2], speed.set[3],
-               (int)kind, (int)modeOp, (int)modeVal);
+               (int)kind, (int)modeOp, (int)modeVal, climateJson);
       say(j);
     }
   }

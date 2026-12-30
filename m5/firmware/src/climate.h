@@ -1,4 +1,4 @@
-// External Grove port on Atom Lite: yellow SDA=32, white SCL=26.
+// External Grove port on Atom Lite: SDA=26, SCL=32.
 #pragma once
 #include <Wire.h>
 
@@ -20,7 +20,7 @@ class ClimateSensor {
     if (sht4) address = address == 0x44 ? 0x45 : 0x44;
   }
 public:
-  void begin() { Wire.begin(32, 26); }
+  void begin() { Wire.begin(26, 32); }
   bool sample(uint32_t now, int16_t &temp, uint16_t &humidity) {
     if ((int32_t)(now - due) < 0) return false;
     if (!waiting) {

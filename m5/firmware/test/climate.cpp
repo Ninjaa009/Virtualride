@@ -3,6 +3,8 @@
 #include <cassert>
 int main(){
   ClimateSensor sensor; int16_t temp; uint16_t rh;
+  sensor.begin();
+  assert(Wire.sda==26 && Wire.scl==32);
   Wire.result=0;
   // Sensirion CRC example BE EF 92 for both words.
   uint8_t frame[]={0xbe,0xef,0x92,0xbe,0xef,0x92};

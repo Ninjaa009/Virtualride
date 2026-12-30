@@ -14,6 +14,9 @@ function line(l){if(!send)return;if(l[0]==='~')l=l.slice(1);let o;try{o=JSON.par
   else if(o.v){heard=Date.now();const first=!st;st=o;show();if(first)msg(o.ta?'':'ต่อกับ M5 แล้ว · กดค้นหา')}}
 
 function show(){const on=!!send&&!!st;$('on').hidden=!on;$('join').hidden=!!send;$('lead').hidden=!!send;if(!on)return;
+  $('room').textContent=Array.isArray(st.room)
+    ? (st.room[0]/100).toFixed(1)+' °C · '+(st.room[1]/100).toFixed(1)+' %RH'
+    : st.room===null?'กำลังรอ SHT · ตรวจสาย Grove':'เฟิร์มแวร์ '+st.v+' · อัปเดตเป็น 1.5';
   const live=st.s!=='none';$('p').textContent=live?st.p:'--';$('c').textContent=live?st.c:'--';$('k').textContent=live?(+st.k).toFixed(1):'--';
   $('tr').textContent=!st.ta?'ยังไม่ได้เลือก':st.t===2?st.tn+' · ต่อแล้ว'+'':'กำลังหา '+st.tn+'… หมุนบันไดให้ตื่น';
   const y=st.y??(st.e?2:0);$('kd').textContent=st.ta&&y?['','Power Meter','Smart Trainer'][y]:'รับจาก';$('mrow').hidden=!(st.e&&st.m>=0);
