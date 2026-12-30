@@ -21,12 +21,14 @@ i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px
 <li>เสียบ Atom Lite เข้าคอมด้วยสาย USB-C ที่ส่งข้อมูลได้</li>
 <li>กดปุ่มข้างล่าง เลือกพอร์ต แล้วกด Install</li>
 </ol>
-<div class="go"><esp-web-install-button manifest="manifest.json?v=4">
+<div class="go"><esp-web-install-button manifest="manifest.json?v=sht15">
 <button slot="activate">ติดตั้งลง Atom Lite</button>
 <span slot="unsupported">เบราว์เซอร์นี้ติดตั้งไม่ได้ ให้เปิดหน้านี้ด้วย Chrome หรือ Edge บนคอม</span>
 <span slot="not-allowed">ต้องเปิดหน้านี้ผ่าน https</span>
 </esp-web-install-button></div>
 <p class="mut">การติดตั้งจะเขียนทับโปรแกรมเดิมในบอร์ด ถ้าไม่เห็นพอร์ต ให้ลองเปลี่ยนสาย USB ก่อน แล้วค่อยลง <a href="https://docs.m5stack.com/en/core/Atom-Lite" rel="noopener">FTDI driver ในหน้า Atom Lite ของ M5Stack</a></p>
+<h2>วัดอุณหภูมิและความชื้นในห้อง</h2>
+<p>เฟิร์มแวร์ 1.5 รองรับ Grove SHT3x และ SHT4x เปิดหน้า Ride ใน Bluefy แล้วเลือก อุปกรณ์ → เชื่อมต่อ M5 · SHT จากนั้นกดไทล์ค้างเพื่อเลือก ROOM TEMP หรือ HUMIDITY ค่าจะอัปเดตทุก 5 วินาที</p>
 <h2>เลือก power meter หรือเทรนเนอร์</h2>
 <p>ติดตั้งเสร็จแล้ว เปิด <a href="ui.html"><b>หน้าตั้งค่า M5</b></a> เพื่อเลือก power meter หรือ Smart Trainer ใช้ได้ทั้งบนคอม (Chrome หรือ Edge) Android (Chrome) และ iPad (Bluefy)</p>
 <h2>ลองกับนาฬิกาโดยยังไม่ต้องปั่น</h2>
